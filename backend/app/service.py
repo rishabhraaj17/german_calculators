@@ -27,7 +27,8 @@ from .elterngeld import (
 )
 from .fmt import eur
 from .models import AnalyseRequest, ParentIn, PayslipPersonIn, ZvEPersonIn
-from .mutterschutz import Mutterschaftsgeld, estimate_net_monthly, mutterschaftsgeld, one_off_withholding
+from .mutterschutz import (Mutterschaftsgeld, estimate_net_monthly, mutterschaftsgeld, one_off_withholding,
+                           schutzfristen)
 from .plan import (EG_TYPES, MaternityCredit, ParentContext, PlanResult, forced_basis_months, add_months,
                    candidate_fixes, evaluate, from_counts, partnermonate_possible)
 from .plan import presets as plan_presets
@@ -95,9 +96,14 @@ def bav_tax_free_monthly(p: ParentIn, ty: P.TaxYear) -> Decimal:
     return cent(min(p.bav_monthly, ty.bbg_rv * P.BAV_TAX_FREE_SHARE_OF_BBG / 12))
 
 
-def elterngeld_brutto(p: ParentIn, ty: P.TaxYear) -> Decimal:
-    """Monthly gross relevant for Elterngeld: regular pay minus tax-free bAV conversion."""
-    return max(p.average_gross - bav_tax_free_monthly(p, ty), ZERO)
+def elterngeld_brutto(p: ParentIn, ty: P.TaxYear, months: list[Month]) -> Decimal:
+    """Monthly gross relevant for Elterngeld, averaged over `months`: regular pay (with the expected raise)
+    minus tax-free bAV conversion."""
+    return cent(max(p.gross_over(months) - bav_tax_free_monthly(p, ty), ZERO))
+
+
+def _birth_month(req: AnalyseRequest) -> Month:
+    return req.birth_date.year, req.birth_date.month
 
 
 def pv_an_rate(children: int) -> Decimal:
@@ -178,7 +184,7 @@ def _quick_zve_person(p: ParentIn, ty: P.TaxYear, children: int = 0) -> ZvEPerso
     tax-free company pension conversion (used if no Lohnsteuerbescheinigung data was entered)."""
     if p.erwerbsart == Erwerbsart.MINIJOB:
         return ZvEPersonIn()  # flat-taxed (§ 40a Abs. 2 EStG): not part of the zvE
-    gross = p.average_gross * 12 + p.one_off_annual
+    gross = sum((p.gross_in((ty.year, m)) for m in range(1, 13)), ZERO) + p.one_off_annual
     bav = p.bav_monthly * 12
     jb = cent(max(gross - min(bav, ty.bbg_rv * P.BAV_TAX_FREE_SHARE_OF_BBG), ZERO))
     sv_gross = max(gross - min(bav, ty.bbg_rv * P.BAV_SV_FREE_SHARE_OF_BBG), ZERO)  # § 1 Abs. 1 Nr. 9 SvEV
@@ -234,8 +240,8 @@ def _parent_outcome(req: AnalyseRequest, p: ParentIn, gb: bool, steuerklasse: St
     bmz = bemessungszeitraum(req.birth_date, excluded)
     early = _early_birth(req.birth_date)
     bmz_early = bemessungszeitraum(early, _excluded(req, p, early))
-    netto = elterngeld_netto(elterngeld_brutto(p, P.tax_year_for_birth(req.birth_date)), m, req.birth_date)
-    pt_gross, _ = p.part_time
+    netto = elterngeld_netto(elterngeld_brutto(p, P.tax_year_for_birth(req.birth_date), bmz), m, req.birth_date)
+    pt_gross, _ = p.part_time(_birth_month(req))
     ek_nach = ek_nach_geburt(pt_gross, m, req.birth_date) if pt_gross else None
     amounts = monatsbetraege(netto.elterngeld_netto, geschwisterbonus_berechtigt=gb,
                              anzahl_kinder=req.children_expected, ek_nach=ek_nach)
@@ -253,7 +259,7 @@ def _timeline(req: AnalyseRequest) -> list[list[str]]:
     if req.timeline is not None:
         return req.timeline
     counts = [(p.plan.basis_months, p.plan.plus_months, p.plan.bonus_months) for p in req.parents]
-    return from_counts(counts, _first_parent(req), works=[bool(p.part_time[0]) for p in req.parents])
+    return from_counts(counts, _first_parent(req), works=[bool(p.part_time(_birth_month(req))[0]) for p in req.parents])
 
 
 def _kv_art(p: ParentIn) -> str:
@@ -266,7 +272,7 @@ def _kv_art(p: ParentIn) -> str:
 
 def _part_time_net(req: AnalyseRequest, p: ParentIn) -> Decimal | None:
     """Take-home pay of the part-time job (real tax class and contributions, child now born)."""
-    gross, _ = p.part_time
+    gross, _ = p.part_time(_birth_month(req))
     if not gross:
         return None
     return estimate_net_monthly(gross, erwerbsart=p.erwerbsart, steuerklasse=p.steuerklasse, faktor=p.faktor,
@@ -276,7 +282,7 @@ def _part_time_net(req: AnalyseRequest, p: ParentIn) -> Decimal | None:
 
 
 def _part_time_json(req: AnalyseRequest, p: ParentIn) -> dict | None:
-    gross, source = p.part_time
+    gross, source = p.part_time(_birth_month(req))
     if not gross:
         return None
     return {"gross": gross, "source": source, "hours": p.part_time_hours, "weekly_hours": p.weekly_hours,
@@ -299,38 +305,72 @@ def _compute_maternity(req: AnalyseRequest) -> tuple[int, Mutterschaftsgeld] | N
     weeks = 12 if (req.children_expected > 1 or req.premature_or_disability) else 8
     due = req.due_date or req.birth_date
     ty = P.tax_year_for_birth(req.birth_date)
-    gross = elterngeld_brutto(p, ty)
-    if p.net_monthly is not None:
-        net, source = p.net_monthly, "input"
-    else:
-        start_year = (due - timedelta(weeks=6) - timedelta(days=45)).year  # middle of the 3 reference months
-        net = estimate_net_monthly(gross, erwerbsart=p.erwerbsart, steuerklasse=p.steuerklasse, faktor=p.faktor,
-                                   kirchensteuer=p.kirchensteuer, kinderfreibetraege=p.kinderfreibetraege,
-                                   kv_art=_kv_art(p), children_under_25=len(req.siblings), year=start_year)
-        source = "estimate"
-    return i, mutterschaftsgeld(due=due, birth=req.birth_date, weeks_after=weeks, erwerbsart=p.erwerbsart,
-                                kv_art=_kv_art(p), net_monthly=net, net_source=source)
+    fristen = schutzfristen(due, req.birth_date, weeks)
+    ref = _reference_months(fristen.start)
+    bav = bav_tax_free_monthly(p, ty)
+
+    def estimate(month: Month, gross: Decimal) -> Decimal:
+        return estimate_net_monthly(max(gross - bav, ZERO), erwerbsart=p.erwerbsart, steuerklasse=p.steuerklasse,
+                                    faktor=p.faktor, kirchensteuer=p.kirchensteuer,
+                                    kinderfreibetraege=p.kinderfreibetraege, kv_art=_kv_art(p),
+                                    children_under_25=len(req.siblings), year=month[0])
+
+    def reference_net(raised: bool) -> Decimal:
+        """Average net of the reference months, at the old or the raised pay."""
+        month_of_raise = _parse_month(p.raise_from) if raised else None
+        estimates = [estimate(m, p.gross_in(month_of_raise) if raised else p.average_gross) for m in ref]
+        if p.net_monthly is None:
+            return cent(sum(estimates, ZERO) / len(estimates))
+        if not raised:
+            return p.net_monthly
+        before = sum((estimate(m, p.average_gross) for m in ref), ZERO)
+        return cent(p.net_monthly * sum(estimates, ZERO) / before) if before > 0 else p.net_monthly
+
+    def benefit(net: Decimal) -> Mutterschaftsgeld:
+        return mutterschaftsgeld(due=due, birth=req.birth_date, weeks_after=weeks, erwerbsart=p.erwerbsart,
+                                 kv_art=_kv_art(p), net_monthly=net,
+                                 net_source="input" if p.net_monthly is not None else "estimate")
+
+    # § 21 Abs. 4 MuSchG: a permanent raise effective up to the last reference month counts for the whole
+    # period, a later one from the day it takes effect
+    if not p.raise_pct or p.raise_from is None:
+        return i, benefit(reference_net(False))
+    effective = date(*_parse_month(p.raise_from), 1)
+    if effective <= date(*ref[-1], 1):
+        return i, benefit(reference_net(True))
+    m = benefit(reference_net(False))
+    if effective > fristen.end or m.status == "none":
+        return i, m
+    return i, dataclasses.replace(m, later=benefit(reference_net(True)), later_from=max(effective, fristen.start))
+
+
+def _reference_months(schutzfrist_start: date) -> list[Month]:
+    """The 3 calendar months before the Schutzfrist begins (§ 20 Abs. 1, § 21 MuSchG)."""
+    first = add_months(date(schutzfrist_start.year, schutzfrist_start.month, 1), -3)
+    return [_month_of(add_months(first, k)) for k in range(3)]
 
 
 def _salary(req: AnalyseRequest, p: ParentIn):
-    """weekly hours -> (gross, net) per month from the employer, pro rata to the contract hours."""
+    """(weekly hours, date) -> (gross, net) per month from the employer, pro rata to the contract hours."""
     if p.erwerbsart == Erwerbsart.KEINE or p.average_gross <= 0:
         return None
-    pt_gross, pt_source = p.part_time
-    cache: dict[Decimal, tuple[Decimal, Decimal]] = {}
+    cache: dict[tuple[Decimal, int, bool], tuple[Decimal, Decimal]] = {}
 
-    def pay(hours: Decimal) -> tuple[Decimal, Decimal]:
-        if hours not in cache:
+    def pay(hours: Decimal, on: date) -> tuple[Decimal, Decimal]:
+        month = (on.year, on.month)
+        key = (hours, on.year, p.raised(month))
+        if key not in cache:
+            pt_gross, pt_source = p.part_time(month)
             if pt_source == "input" and hours == p.part_time_hours:
                 gross = pt_gross  # the entered part-time gross for exactly these hours
             else:
-                gross = cent(p.average_gross * hours / p.weekly_hours)
+                gross = cent(p.gross_in(month) * hours / p.weekly_hours)
             net = estimate_net_monthly(gross, erwerbsart=p.erwerbsart, steuerklasse=p.steuerklasse, faktor=p.faktor,
                                        kirchensteuer=p.kirchensteuer, kinderfreibetraege=p.kinderfreibetraege,
                                        kv_art=_kv_art(p), children_under_25=len(req.siblings) + req.children_expected,
-                                       year=req.birth_date.year)
-            cache[hours] = (gross, net)
-        return cache[hours]
+                                       year=on.year)
+            cache[key] = (gross, net)
+        return cache[key]
 
     return pay
 
@@ -352,6 +392,13 @@ def _work_amounts(req: AnalyseRequest, o: "ParentOutcome"):
 _FROM_REQUEST = object()
 
 
+def _credit(m: Mutterschaftsgeld) -> MaternityCredit:
+    later = m.later
+    return MaternityCredit(end=m.fristen.end, credited_per_day=m.credited_per_day, paid_per_day=m.paid_per_day,
+                           later_from=m.later_from, later_credited_per_day=later.credited_per_day if later else None,
+                           later_paid_per_day=later.paid_per_day if later else None)
+
+
 def _plan_inputs(req: AnalyseRequest, outcomes: list[ParentOutcome]) -> tuple[list[ParentContext], dict]:
     """Parent contexts and the keyword arguments shared by evaluate() and candidate_fixes()."""
     mat = _maternity(req)
@@ -359,7 +406,7 @@ def _plan_inputs(req: AnalyseRequest, outcomes: list[ParentOutcome]) -> tuple[li
     credit = None
     if birthing is not None:
         m = mat[1]
-        credit = MaternityCredit(end=m.fristen.end, credited_per_day=m.credited_per_day, paid_per_day=m.paid_per_day)
+        credit = _credit(m)
     contexts = [
         ParentContext(
             label=p.label,
@@ -533,7 +580,8 @@ def analyse(req: AnalyseRequest) -> dict:
     cap_check = check_income_cap(zve_total, from_bescheid)
     # share of gross pay that is taxable income – used to estimate later years' zvE
     gross_cap = (sum((pi.jahresbrutto for pi in persons_in), ZERO) if persons_in and not from_bescheid
-                 else sum((p.average_gross * 12 + p.one_off_annual for p in req.parents), ZERO))
+                 else sum((p.gross_in((ty.year, m)) for p in req.parents for m in range(1, 13)), ZERO)
+                 + sum((p.one_off_annual for p in req.parents), ZERO))
     req._memo["zve_ratio"] = min(zve_total / gross_cap, Decimal(1)) if gross_cap > 0 else Decimal("0.8")
 
     eligibility = []
@@ -611,7 +659,9 @@ def analyse(req: AnalyseRequest) -> dict:
                 "bonuses_excluded": p.one_off_annual,
                 "part_time": _part_time_json(req, p),
                 "works": p.erwerbsart != Erwerbsart.KEINE and p.average_gross > 0,
-                "gross_before_bav": cent(p.average_gross),
+                "gross_before_bav": cent(p.gross_over(o.bmz)),
+                "raise": {"pct": p.raise_pct, "from": p.raise_from} if p.raise_pct else None,
+                "take_home": _take_home_outlook(req, p, today),
                 "bav_deducted": bav_tax_free_monthly(p, P.tax_year_for_birth(req.birth_date)),
                 "amounts": o.amounts,
                 "minijob_midijob_note": bool(ty.geringfuegigkeitsgrenze < o.netto.brutto <= P.UEBERGANGSBEREICH_OBERGRENZE)
@@ -634,6 +684,29 @@ def analyse(req: AnalyseRequest) -> dict:
         "social": {**_social_json(req, plan), "tax_class": _tax_class_json(req, outcomes, plan, today)},
         "recommendations": [r.as_dict() for r in recs],
     })
+
+
+def _take_home_outlook(req: AnalyseRequest, p: ParentIn, today: date) -> list[dict]:
+    """Regular take-home pay at full contract hours: today, in January of the birth year (new contribution
+    values, raise) and after the birth (no childless care surcharge any more)."""
+    if p.erwerbsart == Erwerbsart.KEINE or p.average_gross <= 0:
+        return []
+    ty = P.tax_year_for_birth(req.birth_date)
+    after = add_months(date(req.birth_date.year, req.birth_date.month, 1), 1)
+    points = [("now", (today.year, today.month), len(req.siblings)),
+              ("new_year", (req.birth_date.year, 1), len(req.siblings)),
+              ("after_birth", _month_of(after), len(req.siblings) + req.children_expected)]
+    out = []
+    for key, month, children in points:
+        if key == "new_year" and month <= (today.year, today.month):
+            continue
+        gross = cent(p.gross_in(month))
+        net = estimate_net_monthly(max(gross - bav_tax_free_monthly(p, ty), ZERO), erwerbsart=p.erwerbsart,
+                                   steuerklasse=p.steuerklasse, faktor=p.faktor, kirchensteuer=p.kirchensteuer,
+                                   kinderfreibetraege=p.kinderfreibetraege, kv_art=_kv_art(p),
+                                   children_under_25=children, year=month[0])
+        out.append({"key": key, "month": _month_str(month), "gross": gross, "net": net})
+    return out
 
 
 def _social_json(req: AnalyseRequest, plan: PlanResult) -> dict:
@@ -669,14 +742,13 @@ def _tax_class_json(req: AnalyseRequest, outcomes: list[ParentOutcome], plan: Pl
     if current not in combos:
         combos.insert(0, current)
     gb = geschwisterbonus_at(req.siblings, req.birth_date)
-    year = min(max(today.year, min(P.TAX_YEARS)), max(P.TAX_YEARS))
     options = []
     for combo in combos:
         alt = outcomes if combo == current else [_parent_outcome(req, p, gb, k) for p, k in zip(req.parents, combo)]
         alt_plan = plan if combo == current else _plan(req, alt)
         net_now = sum((estimate_net_monthly(
-            p.average_gross, erwerbsart=p.erwerbsart, steuerklasse=k, faktor=p.faktor, kirchensteuer=p.kirchensteuer,
-            kinderfreibetraege=p.kinderfreibetraege, kv_art=_kv_art(p), children_under_25=len(req.siblings), year=year,
+            p.gross_in((today.year, today.month)), erwerbsart=p.erwerbsart, steuerklasse=k, faktor=p.faktor, kirchensteuer=p.kirchensteuer,
+            kinderfreibetraege=p.kinderfreibetraege, kv_art=_kv_art(p), children_under_25=len(req.siblings), year=today.year,
         ) for p, k in zip(req.parents, combo)), ZERO)
         options.append({"classes": [k.value for k in combo], "current": combo == current,
                         "elterngeld_total": alt_plan.household_total, "per_parent": alt_plan.totals,
@@ -709,7 +781,8 @@ def _month_income(req: AnalyseRequest, rows: list, m: Mutterschaftsgeld | None,
     the Lebensmonat that contains the 15th. One-off payments entered for the month are kept apart."""
     birth = req.birth_date
     ty = P.tax_year_for_birth(birth)
-    regular = [elterngeld_brutto(p, ty) if p.erwerbsart != Erwerbsart.KEINE else ZERO for p in req.parents]
+    def regular(month: Month) -> list[Decimal]:
+        return [elterngeld_brutto(p, ty, [month]) if p.erwerbsart != Erwerbsart.KEINE else ZERO for p in req.parents]
 
     def one_offs(month: Month) -> tuple[Decimal, ...]:
         key = f"{month[0]}-{month[1]:02d}"
@@ -719,18 +792,19 @@ def _month_income(req: AnalyseRequest, rows: list, m: Mutterschaftsgeld | None,
         first = date(month[0], month[1], 1)
         last = add_months(first, 1) - timedelta(days=1)
         if month < (birth.year, birth.month):
-            gross, benefits = list(regular), [ZERO, ZERO]
+            gross, benefits = regular(month), [ZERO, ZERO]
             if birthing is not None and m is not None and m.fristen.start <= last:
                 start = max(m.fristen.start, first)
                 worked = max((m.fristen.start - first).days, 0)
-                gross[birthing] = cent(regular[birthing] * worked / last.day)
-                benefits[birthing] = cent(m.paid_per_day * ((last - start).days + 1))
+                gross[birthing] = cent(gross[birthing] * worked / last.day)
+                benefits[birthing] = m.paid(start, last)
             return TP.MonthIncome(tuple(gross), tuple(benefits), one_offs(month))
         mid = max(date(month[0], month[1], 15), birth)
         lm = next((r for r in rows if r["start"] <= mid <= r["end"]), rows[-1])
         gross = tuple(Decimal(c.get("gross_pay", ZERO)) for c in lm["parents"])
         benefits = tuple((c["amount"] if c["type"] in EG_TYPES else ZERO)
-                         + (cent(m.paid_per_day * c.get("mutterschutz_days", 0)) if m is not None else ZERO)
+                         + (m.paid(lm["start"], lm["start"] + timedelta(days=c.get("mutterschutz_days", 0) - 1))
+                            if m is not None else ZERO)
                          for c in lm["parents"])
         return TP.MonthIncome(gross, benefits, one_offs(month))
 
@@ -784,8 +858,13 @@ def _maternity_json(req: AnalyseRequest) -> dict | None:
         "net_monthly": m.net_monthly, "net_source": m.net_source, "daily_net": m.daily_net,
         "kk_per_day": m.kk_per_day, "employer_per_day": m.employer_per_day, "bas_total": m.bas_total,
         "before_birth": m.before_birth, "from_birth": m.from_birth, "total": m.total,
-        "kk_total": cent(m.kk_per_day * f.total_days), "employer_total": cent(m.employer_per_day * f.total_days),
+        "kk_total": m.per_day("kk_per_day", f.start, f.end),
+        "employer_total": m.per_day("employer_per_day", f.start, f.end),
         "credited_per_day": m.credited_per_day,
+        "raise_from": m.later_from,
+        "raised": ({"net_monthly": m.later.net_monthly, "daily_net": m.later.daily_net,
+                    "kk_per_day": m.later.kk_per_day, "employer_per_day": m.later.employer_per_day}
+                   if m.later else None),
     }
 
 
@@ -810,25 +889,29 @@ def _mg_switch(req: AnalyseRequest, outcomes: list[ParentOutcome], plan: PlanRes
     p = req.parents[i]
     if m.status not in ("gkv", "privat") or p.steuerklasse == Steuerklasse.III:
         return None
-    first_ref = add_months(date(m.fristen.start.year, m.fristen.start.month, 1), -3)
-    ref = [_month_of(add_months(first_ref, k)) for k in range(3)]
+    ref = _reference_months(m.fristen.start)
     effective = max(_month_of(add_months(date(today.year, today.month, 1), 1)), ref[0])  # § 39 Abs. 6 Satz 5 EStG
     covered = sum(1 for x in ref if x >= effective)
     if covered == 0:
         return None
-    gross = elterngeld_brutto(p, P.tax_year_for_birth(req.birth_date))
+    gross = elterngeld_brutto(p, P.tax_year_for_birth(req.birth_date), ref)
 
     def take_home(k: Steuerklasse) -> Decimal:
         return estimate_net_monthly(gross, erwerbsart=p.erwerbsart, steuerklasse=k, faktor=p.faktor,
                                     kirchensteuer=p.kirchensteuer, kinderfreibetraege=p.kinderfreibetraege,
-                                    kv_art=_kv_art(p), children_under_25=len(req.siblings), year=ref[0][0])
+                                    kv_art=_kv_art(p), children_under_25=len(req.siblings), year=ref[-1][0])
 
     more = take_home(Steuerklasse.III) - take_home(p.steuerklasse)
     if more <= 0:
         return None
-    m2 = mutterschaftsgeld(due=req.due_date or req.birth_date, birth=req.birth_date, weeks_after=m.fristen.weeks_after,
-                           erwerbsart=p.erwerbsart, kv_art=_kv_art(p),
-                           net_monthly=m.net_monthly + more * covered / 3, net_source=m.net_source)
+    def with_switch(base: Mutterschaftsgeld) -> Mutterschaftsgeld:
+        return mutterschaftsgeld(due=req.due_date or req.birth_date, birth=req.birth_date,
+                                 weeks_after=m.fristen.weeks_after, erwerbsart=p.erwerbsart, kv_art=_kv_art(p),
+                                 net_monthly=base.net_monthly + more * covered / 3, net_source=m.net_source)
+
+    m2 = with_switch(m)
+    if m.later:
+        m2 = dataclasses.replace(m2, later=with_switch(m.later), later_from=m.later_from)
 
     # Elterngeld with the classes that count after the switch (both parents) and the higher credit
     def decisive(o: ParentOutcome, old: Steuerklasse, new: str) -> Steuerklasse:
@@ -838,7 +921,7 @@ def _mg_switch(req: AnalyseRequest, outcomes: list[ParentOutcome], plan: PlanRes
     alt = [o if classes[k] == req.parents[k].steuerklasse else _parent_outcome(req, req.parents[k], gb, classes[k])
            for k, o in enumerate(outcomes)]
     contexts, kw = _plan_inputs(req, alt)
-    kw["maternity"] = MaternityCredit(end=m2.fristen.end, credited_per_day=m2.credited_per_day, paid_per_day=m2.paid_per_day)
+    kw["maternity"] = _credit(m2)
     alt_plan = evaluate(plan.timeline, contexts, hours=req.hours, **kw)
     gain = cent(m2.total - m.total + alt_plan.household_total - plan.household_total)
 
@@ -912,8 +995,8 @@ def _amount_recommendations(req: AnalyseRequest, outcomes: list[ParentOutcome], 
     gb = geschwisterbonus_at(req.siblings, req.birth_date)
 
     # Steuerklassenwechsel (married couples, both employed)
-    working = [p for p in req.parents if p.erwerbsart in (Erwerbsart.ANGESTELLT, Erwerbsart.BEAMT)
-               and elterngeld_brutto(p, P.tax_year_for_birth(req.birth_date)) > 0]
+    working = [p for p, o in zip(req.parents, outcomes)
+               if p.erwerbsart in (Erwerbsart.ANGESTELLT, Erwerbsart.BEAMT) and o.netto.brutto > 0]
     if req.household == "married" and len(working) == 2 and plan.valid:
         base_total = plan.household_total
         for i in (0, 1):
@@ -940,7 +1023,7 @@ def _amount_recommendations(req: AnalyseRequest, outcomes: list[ParentOutcome], 
     # Part-time during Plus
     for p, o in zip(req.parents, outcomes):
         r = A.part_time_recommendation(p.label, o.netto.elterngeld_netto, o.merkmale, req.birth_date,
-                                       monthly_gross=p.average_gross, weekly_hours=p.weekly_hours)
+                                       monthly_gross=p.gross_in(_birth_month(req)), weekly_hours=p.weekly_hours)
         if r:
             recs.append(r)
 

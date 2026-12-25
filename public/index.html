@@ -7,7 +7,7 @@
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/styles.css?v=c9dddf5eff">
+<link rel="stylesheet" href="/static/styles.css?v=e9e57f6da5">
 <script>try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}</script>
 </head>
 <body>
@@ -134,6 +134,8 @@
         <option value="minijob">Minijob only</option>
         <option value="keine">No income</option></select></label>
       <label class="field"><span class="t">Monthly gross pay</span><small>regular pay, before bAV, no bonuses</small><input type="number" name="monthly_gross" min="0" step="0.01" inputmode="decimal"></label>
+      <label class="field"><span class="t">Expected raise (%)</span><small>permanent, on monthly gross</small><input type="number" name="raise_pct" value="0" min="0" max="100" step="0.1" inputmode="decimal"></label>
+      <label class="field"><span class="t">Raise from</span><small>empty = January of birth year</small><input name="raise_from" placeholder="2027-01"></label>
       <label class="field"><span class="t">Bonuses per year</span><small>in the calendar year before birth</small><input type="number" name="bonuses_annual" min="0" step="0.01" inputmode="decimal" value="0"></label>
       <label class="field"><span class="t">How is the bonus paid?</span><small>one-off (yearly bonus, 13th salary) doesn't count for Elterngeld; a share paid with every salary does</small><select name="bonus_payment">
         <option value="one_off" selected>One-off</option>
@@ -262,6 +264,6 @@
     <input type="file" id="import-file" accept="application/json,.json" hidden>
   </div>
 </nav>
-<script src="/static/app.js?v=c9dddf5eff"></script>
+<script src="/static/app.js?v=e9e57f6da5"></script>
 </body>
 </html>

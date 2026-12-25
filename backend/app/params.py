@@ -121,17 +121,19 @@ class SocialYear:
     bbg_rv: D  # Beitragsbemessungsgrenze allgemeine RV (annual)
     durchschnittsentgelt: D  # Anlage 1 SGB VI (final or provisional)
     avg_zusatzbeitrag_pct: D  # § 242a SGB V
+    pv_childless: D  # Beitragszuschlag für Kinderlose, § 55 Abs. 3 SGB XI
     note: str
 
 
 SOCIAL_YEARS: dict[int, SocialYear] = {
-    2025: SocialYear(2025, D(3745), D(73800), D(66150), D(96600), D(49147), D("2.5"),
+    2025: SocialYear(2025, D(3745), D(73800), D(66150), D(96600), D(49147), D("2.5"), D("0.006"),
                      "SV-Rechengrößen 2025; final average earnings 2025"),
-    2026: SocialYear(2026, D(3955), D(77400), D(69750), D(101400), D(51944), D("2.9"),
+    2026: SocialYear(2026, D(3955), D(77400), D(69750), D(101400), D(51944), D("2.9"), D("0.006"),
                      "SV-Rechengrößenverordnung 2026 (BGBl. 2025 I Nr. 278); provisional average earnings"),
-    2027: SocialYear(2027, D(4130), D(84150), D(76500), D(106200), D(53452), D("2.9"),
-                     "Cabinet decision of 07.10.2026, Bundesrat pending; average Zusatzbeitrag 2027 not yet "
-                     "announced, 2026 value used"),
+    2027: SocialYear(2027, D(4130), D(84150), D(76500), D(106200), D(53452), D("2.9"), D("0.009"),
+                     "SV-Rechengrößenverordnung 2027 (BR-Drs. 576/26, approved by the Bundesrat; KV ceiling also "
+                     "§ 223 Abs. 4 SGB V); average Zusatzbeitrag 2,9 % (BMG, 30.10.2026); childless care surcharge "
+                     "0,9 % (Pflegeneuordnungsgesetz, BR-Drs. 727/26, passed, promulgation pending on 25.12.2026)"),
 }
 
 

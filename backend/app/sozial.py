@@ -103,7 +103,7 @@ def pension(parents, plan, birth: date, kez_parent: int | None, ms_start: date |
             sy = P.social_year(d.year)
             years_used.add(d.year)
             cap = sy.bbg_rv / 12
-            baseline = p.average_gross if p.erwerbsart != Erwerbsart.KEINE else ZERO
+            baseline = p.gross_in((d.year, d.month)) if p.erwerbsart != Erwerbsart.KEINE else ZERO
             if c < 0:
                 gross = ZERO  # Mutterschutz before birth: Mutterschaftsgeld carries no pension contributions
             elif c + 1 <= len(plan.rows):
@@ -235,8 +235,9 @@ def health(parents, plan, birth: date, children: int, household: str, kv_art) ->
         child = {"status": "private", "text": "Both parents are privately insured: the child needs its own private policy."}
     elif household == "married" and len(parents) == 2 and len(gkv) == 1:
         g, o = gkv[0], 1 - gkv[0]
-        other_income = parents[o].average_gross
-        if other_income > sy.jaeg / 12 and other_income > parents[g].average_gross:
+        month = (birth.year, birth.month)
+        other_income = parents[o].gross_in(month)
+        if other_income > sy.jaeg / 12 and other_income > parents[g].gross_in(month):
             child = {"status": "excluded", "text": (
                 f"No free family insurance: {parents[o].label} is privately insured, earns more than "
                 f"{cent(sy.jaeg / 12)} € a month (1/12 of the JAEG {sy.year}) and more than {parents[g].label} "

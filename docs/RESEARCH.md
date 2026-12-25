@@ -1,4 +1,4 @@
-# Research notes (as of 18.10.2026)
+# Research notes (as of 25.12.2026)
 
 Primary sources used (all downloaded and read; no secondary sources for rules):
 
@@ -51,7 +51,25 @@ After the year has ended, only the tax return (and an Einspruch within one month
 
 Levers that look like they reduce the zvE but do not: Handwerker and household services (§ 35a reduces the tax, not the zvE), and choosing separate vs. joint assessment (the sum is what counts).
 
-## 5. Status of reform discussions
+## 5. Which year applies (births in 2027)
 
+- **Taxes for Elterngeld:** the wage-tax program in force on 1 January of the year before birth (§ 2e Abs. 1 BEEG) → 2026. Same for the Arbeitnehmer-Pauschbetrag (§ 2c Abs. 1).
+- **Income cap:** zvE of 2026 (§ 1 Abs. 8).
+- **Pay that counts:** the 12 months before the birth month, without Mutterschutz months (§ 2b Abs. 1) → for births after January it reaches into 2027, so an early-2027 raise partly counts.
+- **Mutterschaftsgeld:** net pay of the 3 months before the Schutzfrist. A permanent raise effective up to the last of them counts for the whole period, a later one from the day it takes effect (§ 21 Abs. 4 MuSchG).
+
+## 6. Take-home pay in 2027
+
+- **Wage tax:** no 2027 Programmablaufplan is published (only drafts of 08.10.2026), and the Einkommensteuerreformgesetz 2027 (BT-Drs. 21/8235) has not been passed. Employers keep applying the 2026 programs from January 2027 and correct later (BMF letter of 04.12.2026, IV C 5 - S 2361/00025/017/034, rz. 2–3; read in full). The tool does the same.
+- **Contributions** (employee shares): RV 9,3 %, ALV 1,3 % (§ 341 Abs. 2 SGB III) up to 8.850 €/month; KV 7,3 % + half of the average Zusatzbeitrag 2,9 % (BMG, 30.10.2026), care 1,8 % up to 6.375 €/month (BR-Drs. 576/26, § 223 Abs. 4 SGB V).
+- **Care insurance:** surcharge without children 0,6 → 0,9 % and ceiling = KV ceiling (Pflegeneuordnungsgesetz, BR-Drs. 727/26, Art. 1 Nr. 47). Passed by the Bundestag 11.12.2026, not blocked by the Bundesrat 18.12.2026; promulgation was still pending in the latest reports found.
+- The 2,9 % Zusatzbeitrag and the 0,9 % care surcharge were checked on the BMG pages; the 18,6 % RV rate comes from a trade source (Haufe).
+
+## 7. Partnerschaftsbonus (§ 4b BEEG)
+
+Both parents work 24–32 h/week (monthly average) in the same Lebensmonat → each gets one extra ElterngeldPlus month for that month. At least 2, at most 4 per parent, only simultaneously and in consecutive months. The bonus months are the parallel months themselves; nothing is earned for later. So: longest unbroken block of parallel months 0–1 → 0, 2 → 2, 3 → 3, ≥ 4 → 4.
+
+## 8. Status of reform discussions
+
+- **Elterngeld:** a government bill would change amounts and months and drop the Partnerschaftsbonus for children born **from 01.11.2027**. It has not been passed; earlier births keep the current law. The tool does not model it, so results for births from 01.11.2027 may change.
 - Steuerklassen III/V: abolition was dropped from the final Steuerfortentwicklungsgesetz. The EStG in force still contains them.
-- No further change to the income cap or the 300/1.800 € amounts was found in the statute in force (18.10.2026).

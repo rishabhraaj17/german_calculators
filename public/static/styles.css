@@ -455,6 +455,9 @@ body.mode-bescheid .mode-bescheid-hint { display: block; }
 .bonus-notice strong { color: var(--bonus); }
 .bonus-notice .warn { color: var(--amber); }
 .bonus-notice.done { padding: 8px 16px; }
+.bonus-notice.inactive { border-color: var(--muted); background: transparent; }
+.bonus-notice.inactive strong { color: inherit; }
+.amounts th small { display: block; font-weight: 400; color: var(--muted); font-size: .78rem; }
 button.bonus-add { margin-top: 4px; background: var(--bonus); color: #fff; border: 0; border-radius: var(--radius-sm); padding: 8px 14px; font-weight: 600; }
 .preset .tag { background: var(--official-soft); }
 
@@ -465,6 +468,14 @@ button.bonus-add { margin-top: 4px; background: var(--bonus); color: #fff; borde
 .pool:has(.slot:nth-child(12):last-child) { grid-template-columns: repeat(12, minmax(0, 1fr)); }
 .slot { height: 18px; border-radius: 3px; border: 1px solid var(--rule); background-color: var(--sheet); }
 .slot.partner { border-color: var(--muted); }
+.pool-row { display: flex; align-items: center; gap: 8px; }
+.pool-row .pool { flex: 14 1 0; }
+.pool-plus { font-weight: 700; color: var(--bonus); }
+.pool-bonus { flex: 4 1 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
+.slot.bonus { border-color: var(--bonus); }
+.slot.bonus.earned { background-color: var(--bonus-soft); }
+.slot.bonus.used { background-color: var(--bonus); }
+.pool-bonus-status { margin: 8px 0 0; font-size: .9rem; }
 .slot.locked { border-style: dashed; background: repeating-linear-gradient(135deg, transparent 0 4px, var(--rule) 4px 5px) !important; }
 .pool-status { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; font-size: .9rem; }
 .share { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }

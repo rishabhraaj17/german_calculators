@@ -48,6 +48,10 @@ class ParentIn(BaseModel):
     birthing_parent: bool = False
     erwerbsart: Erwerbsart = Erwerbsart.ANGESTELLT
     monthly_gross: Money | None = Field(None, ge=0, le=100_000)
+    # Expected permanent raise of the regular monthly gross, from this calendar month on
+    # (default: January of the birth year)
+    raise_pct: Decimal = Field(Decimal(0), ge=0, le=100)
+    raise_from: CalendarMonth | None = None
     monthly_gross_list: list[NonNegMoney] | None = None  # 12 months of the Bemessungszeitraum
     steuerklasse: Steuerklasse = Steuerklasse.IV
     faktor: Decimal = Field(Decimal(1), gt=0, le=1)
@@ -98,13 +102,31 @@ class ParentIn(BaseModel):
             raise ValueError("Steuerklasse VI is disregarded for Elterngeld (§ 2e Abs. 3 BEEG); use the class of the main job")
         return self
 
-    @property
-    def part_time(self) -> tuple[Decimal | None, str]:
+    def raised(self, month: tuple[int, int]) -> bool:
+        """Whether the expected raise applies in the calendar month (year, month)."""
+        if not self.raise_pct or self.raise_from is None:
+            return False
+        return f"{month[0]}-{month[1]:02d}" >= self.raise_from
+
+    def gross_in(self, month: tuple[int, int]) -> Decimal:
+        """Regular gross pay of a calendar month: the entered pay, raised from `raise_from` on."""
+        if not self.raised(month):
+            return self.average_gross
+        base = self.average_gross if self.monthly_gross_list is not None else (self.monthly_gross or Decimal(0))
+        return self.average_gross + (base * self.raise_pct / 100).quantize(Decimal("0.01"))
+
+    def gross_over(self, months: list[tuple[int, int]]) -> Decimal:
+        """Average regular gross over calendar months. Entered per-month lists are actual figures."""
+        if self.monthly_gross_list is not None or not months:
+            return self.average_gross
+        return sum((self.gross_in(m) for m in months), Decimal(0)) / len(months)
+
+    def part_time(self, month: tuple[int, int]) -> tuple[Decimal | None, str]:
         """Part-time gross per month while on Elterngeld: entered, or pro rata from the hours."""
         if self.part_time_gross is not None:
             return self.part_time_gross, "input"
         if self.part_time_hours > 0 and self.average_gross > 0:
-            gross = (self.average_gross * self.part_time_hours / self.weekly_hours).quantize(Decimal("0.01"))
+            gross = (self.gross_in(month) * self.part_time_hours / self.weekly_hours).quantize(Decimal("0.01"))
             return gross, "hours"
         return None, "none"
 
@@ -227,6 +249,8 @@ class AnalyseRequest(BaseModel):
             if len(self.timeline) != len(self.parents) or any(len(t) > 36 for t in self.timeline):
                 raise ValueError("timeline needs one row (max. 36 months) per parent")
         for p in self.parents:
+            if p.raise_pct and p.raise_from is None:
+                p.raise_from = f"{self.birth_date.year}-01"
             if any(int(x.month[:4]) < self.birth_date.year for x in p.future_one_offs):
                 raise ValueError(f"one-off payments before {self.birth_date.year} belong in the bonuses of the "
                                  "year before birth")

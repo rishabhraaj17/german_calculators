@@ -18,9 +18,10 @@ The tax side runs the official BMF wage-tax program and matches the BMF's own ca
 |---|---|---|
 | Eligibility | zvE from your Steuerbescheid or estimated from payslips, compared with the cap; how to get below it | § 1 BEEG, EStG |
 | Elterngeld amount | Elterngeld-Netto, replacement rate, Basis and Plus amounts per parent | §§ 2–2f BEEG |
+| Salary outlook | Take-home pay today, in January of the birth year and after the birth; an expected % raise flows into Elterngeld, Mutterschaftsgeld and the plan from its month on | § 2b BEEG, § 21 Abs. 4 MuSchG, SV values |
 | Tax class | Elterngeld under IV/IV, III/V and V/III for your plan, and the last day to switch | § 2c Abs. 3 BEEG |
 | Mutterschutz | Protection periods and Mutterschaftsgeld (Krankenkasse + employer top-up), credited day by day | MuSchG §§ 3, 19–21; § 3 BEEG |
-| Month planner | Lebensmonate 1–36 per parent: Basis, Plus, Plus + part-time, Partnerschaftsbonus or Elternzeit only; rule checks, months left, presets | §§ 4–4c BEEG |
+| Month planner | Lebensmonate 1–36 per parent: Basis, Plus, Plus + part-time, Partnerschaftsbonus or Elternzeit only; rule checks, months left, earned Partnerschaftsbonus, presets | §§ 4–4c BEEG |
 | Part-time and pay | Weekly hours per month, employer salary pro rata, net pay, Elterngeld with income, total net per month and parent | § 2 Abs. 3 BEEG |
 | Elternzeit | Periods, request deadline (7 weeks) and start of dismissal protection | §§ 15–18 BEEG |
 | Vacation days | Days left per year if the employer reduces leave for Elternzeit | § 17 BEEG, § 24 MuSchG |
@@ -86,9 +87,9 @@ All four were checked against a primary source. The first three are small (at mo
 - **Exact** (given correct inputs): Elterngeld-Netto, monthly amounts, Bemessungszeitraum, tax-class deadline, plan validation.
 - **Estimated, and marked as such:**
   - **zvE** derived from payslip figures, with a 5 % "verify" band around the cap. Use your Steuerbescheid whenever you have it.
-  - **Take-home pay** during part-time work.
+  - **Take-home pay.** For 2027 it uses the 2027 contribution values with the 2026 wage-tax program, because no 2027 program is published and the 2027 tax reform is not passed (25.12.2026).
   - **Health-insurance contributions:** based on the average Zusatzbeitrag.
-  - **Pension points after 2027:** use the 2027 figures. The 2027 figures themselves come from the cabinet decision and are not yet final.
+  - **Pension points after 2027:** use the 2027 figures (average earnings for 2027 are provisional).
 - **Assumed:** the tax-class deadline is given with a buffer for a birth in the month before the expected one; the pension top-up until age 10 (§ 70 Abs. 3a SGB VI) assumes the pre-birth salary after the plan and needs 25 years of pension-relevant periods.
 
 All legal research, with sources, is in [`docs/RESEARCH.md`](docs/RESEARCH.md).

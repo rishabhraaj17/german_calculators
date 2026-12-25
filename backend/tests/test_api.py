@@ -323,7 +323,7 @@ def test_mutterschutz_months_kept_on_request():
 def test_explicit_zero_part_time_gross_is_kept():
     from app.models import ParentIn
     p = ParentIn(monthly_gross=3000, part_time_hours=20, part_time_gross=0)
-    assert p.part_time == (0, "input")
+    assert p.part_time((2027, 1)) == (0, "input")
 
 
 def test_civil_servant_without_kv_art_is_privately_insured():

@@ -120,6 +120,8 @@ function parentPayload(node) {
     birthing_parent: v("birthing_parent").checked,
     erwerbsart: v("erwerbsart").value,
     monthly_gross: num(v("monthly_gross")) ?? 0,
+    raise_pct: num(v("raise_pct")) ?? 0,
+    raise_from: v("raise_from").value.trim() || null,
     bonuses_annual: num(v("bonuses_annual")) ?? 0,
     bonus_payment: v("bonus_payment").value,
     bonuses_pending: v("bonus_payment").value === "one_off" ? num(v("bonuses_pending")) ?? 0 : 0,
@@ -291,9 +293,11 @@ function fillForm(data) {
   const nodes = $$(".parent");
   (req.parents || []).slice(0, 2).forEach((p, i) => {
     const node = nodes[i];
-    ["label", "birthing_parent", "erwerbsart", "monthly_gross", "bonuses_annual", "bonus_payment", "bonuses_pending", "bav_monthly", "steuerklasse",
+    ["label", "birthing_parent", "erwerbsart", "monthly_gross", "raise_pct", "raise_from", "bonuses_annual", "bonus_payment", "bonuses_pending", "bav_monthly", "steuerklasse",
       "faktor", "kirchensteuer", "include_mutterschutz_months", "part_time_other_employer", "kinderfreibetraege", "net_monthly", "vacation_days", "private_premium", "part_time_gross", "part_time_hours", "weekly_hours",
     ].forEach((k) => setField(node, k, p[k]));
+    setField(node, "raise_pct", p.raise_pct ?? 0);
+    setField(node, "raise_from", p.raise_from ?? "");
     setField(node, "extra_excluded_months", (p.extra_excluded_months || []).join(", "));
     setField(node, "future_one_offs", (p.future_one_offs || []).map((x) => `${x.month} ${x.amount}`).join(", "));
     setField(node, "kv_art", p.kv_art || (p.kv_pflichtversichert === false ? "gkv_freiwillig" : "gkv_pflicht"));
@@ -471,6 +475,23 @@ function gapBlock(g) {
   return `<p><strong>Gap to the cap: ${eur(g.gap, false)}.</strong></p>${combo}`;
 }
 
+const TAKE_HOME_COLS = [["now", "Today"], ["new_year", "From January"], ["after_birth", "After the birth"]];
+
+function takeHome(r) {
+  const parents = r.parents.filter((p) => p.take_home?.length);
+  if (!parents.length) return "";
+  const cols = TAKE_HOME_COLS.filter(([k]) => parents.some((p) => p.take_home.some((x) => x.key === k)));
+  const month = (m) => `${m.slice(5)}/${m.slice(0, 4)}`;
+  const head = cols.map(([k, label]) => `<th class="num">${label}<small>${month(parents[0].take_home.find((x) => x.key === k).month)}</small></th>`).join("");
+  const rows = parents.map((p) => `<tr><th>${esc(p.label)}${p.raise ? `<small>+${String(Number(p.raise.pct)).replace(".", ",")} % from ${month(p.raise.from)}</small>` : ""}</th>${cols.map(([k]) => {
+    const x = p.take_home.find((t) => t.key === k);
+    return `<td class="num"><strong>${eur(x.net)}</strong><small>${eur(x.gross, false)} gross</small></td>`;
+  }).join("")}</tr>`).join("");
+  return `<div class="card"><h2>Take-home pay</h2>
+    <table class="amounts"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table>
+    <p class="hint">Estimate at full contract hours, without one-off payments. From 2027: the 2027 contribution values (higher ceilings; care surcharge without children 0,9 %) with the 2026 wage-tax tables, which employers keep using until the 2027 tables are published. The 2027 income-tax reform has not been passed (as of 25.12.2026) and is not included.</p></div>`;
+}
+
 function amounts(r) {
   const rows = r.parents.map((p) => {
     const a = p.amounts;
@@ -541,7 +562,7 @@ function totals(r) {
     <div class="table-scroll"><table><thead><tr><th></th><th class="num">Salary (net)</th><th class="num">Elterngeld</th><th class="num">Mutterschaftsgeld</th><th class="num">Total</th></tr></thead>
     <tbody>${rows}${household}</tbody></table></div>
     ${preMg ? `<p class="hint">Plus ${eur(preMg)} Mutterschaftsgeld before birth${Number(m.bas_total) ? " (incl. the one-off from the BAS)" : ""}.</p>` : ""}
-    <p class="hint">Salaries are estimated from your gross pay and hours with your Steuerklasse and social contributions (child born, no bonuses or company pension). Months marked "–" count as back at work with the hours shown.</p>
+    <p class="hint">Salaries are estimated from your gross pay and hours with your Steuerklasse and social contributions (child born, no bonuses or company pension). Months marked "–" count as back at work with the hours shown. Each year uses its own contribution values; wage tax uses the 2026 tables (2027 ones are not published yet).</p>
   </div>`;
 }
 
@@ -575,6 +596,15 @@ function poolBar(b) {
   return `<div class="pool" role="img" aria-label="${fmtMonths(b.shared_used)} of ${max} shared months used">${slots.join("")}</div>`;
 }
 
+/** Months on top of the shared pool: the Partnerschaftsbonus slots unlock as the plan earns them (§ 4b BEEG). */
+function bonusBar(b) {
+  const s = b.bonus;
+  if (!s) return "";
+  const slots = Array.from({ length: b.bonus_max }, (_, k) =>
+    `<span class="slot bonus${k < s.claimed ? " used" : k < s.earned ? " earned" : " locked"}"></span>`).join("");
+  return `<span class="pool-plus" aria-hidden="true">+</span><div class="pool-bonus" role="img" aria-label="Partnerschaftsbonus: ${s.earned} of ${b.bonus_max} months earned, ${s.claimed} taken">${slots}</div>`;
+}
+
 function budget(r) {
   const b = r.plan.budget;
   if (!b || !b.parents) return "";
@@ -591,7 +621,7 @@ function budget(r) {
       <td data-label="Taken">${taken}${takenNote ? `<small>${takenNote}</small>` : ""}</td>
       <td class="num" data-label="Share of ${b.shared_max}">${fmtMonths(q.equivalents_used)}<small>own max. ${q.equivalents_limit}</small></td>
       <td data-label="Still possible">${possible}</td>
-      <td data-label="Bonus">${q.bonus_possible ? (q.bonus_used ? `<span class="chip bonus used">${q.bonus_used} of ${b.bonus_max} used</span>` : `<span class="chip bonus">${b.bonus_max} available</span>`) : "–"}</td>
+      <td data-label="Bonus">${q.bonus_possible ? (q.bonus_used ? `<span class="chip bonus used">${q.bonus_used} of ${b.bonus_max} used</span>` : b.bonus?.earned ? `<span class="chip bonus">${b.bonus.earned} earned</span>` : "not earned yet") : "–"}</td>
       <td class="num" data-label="Elternzeit">${q.elternzeit_used === null ? "–" : `${q.elternzeit_used} of 36${meter(q.elternzeit_used, 36)}`}</td>
     </tr>`;
   }).join("");
@@ -609,9 +639,10 @@ function budget(r) {
   return `<div class="budget">
     <h3>Months used and left</h3>
     <p class="pool-title"><strong>${poolName}</strong>${poolSplit ? ` <span class="hint">(${poolSplit})</span>` : ""}</p>
-    ${poolBar(b)}
+    <div class="pool-row">${poolBar(b)}${bonusBar(b)}</div>
+    ${b.bonus ? `<p class="pool-bonus-status"><strong>On top of the ${b.shared_max} months (${2 * b.shared_max} as Plus) – Partnerschaftsbonus:</strong> ${b.bonus.earned} of ${b.bonus_max} extra Plus months earned${couple ? " for each parent" : ""}, ${b.bonus.claimed} taken</p>` : ""}
     <p class="pool-status">${shares}<span class="share left"><strong>${fmtMonths(left)} left</strong>${b.shared_limit < b.shared_max ? ` of ${b.shared_limit} until the Partnermonate unlock` : ""}</span></p>
-    <p class="hint">${partner} One slot = 1 Basis month or 2 Plus months; Partnerschaftsbonus months come on top. Choices that would exceed a limit are greyed out in the table.</p>
+    <p class="hint">${partner} One slot = 1 Basis month or 2 Plus months. The slots after the + are Partnerschaftsbonus months: each is 1 Plus month${couple ? " per parent" : ""}. Choices that would exceed a limit are greyed out in the table.</p>
     <table class="budget-table"><thead><tr><th></th><th>Taken</th><th class="num">Share${couple ? ` of ${b.shared_max}` : ""}</th><th>Still possible</th><th>Bonus</th><th class="num">Elternzeit</th></tr></thead>
     <tbody>${rows}</tbody></table>
   </div>`;
@@ -630,8 +661,11 @@ function mutterschutz(r) {
     rows = `<tr><td>Your pay continues during Mutterschutz (civil-service rules); it is credited against Elterngeld after birth.</td><td class="num">${eur(m.net_monthly)} / month</td></tr>`;
   } else {
     rows = `<tr><td>Net pay per calendar day: ${eur(m.net_monthly)} × 3 / 90 <small>${src}</small></td><td class="num">${eur(m.daily_net)}</td></tr>
-      ${m.status === "gkv" ? `<tr><td>Krankenkasse: ${eur(m.kk_per_day)} per day × ${total} days <small>§ 24i SGB V, max. 13 € per day</small></td><td class="num">${eur(m.kk_total)}</td></tr>` : `<tr><td>Bundesamt für Soziale Sicherung, one-off <small>§ 19 Abs. 2 MuSchG, max. 210 €; not deducted from Elterngeld</small></td><td class="num">${eur(m.bas_total)}</td></tr>`}
-      <tr><td>Employer top-up: ${eur(m.employer_per_day)} per day × ${total} days <small>§ 20 MuSchG</small></td><td class="num">${eur(m.employer_total)}</td></tr>`;
+      ${m.status === "gkv" ? `<tr><td>Krankenkasse: ${eur(m.kk_per_day)} per day, ${total} days <small>§ 24i SGB V, max. 13 € per day</small></td><td class="num">${eur(m.kk_total)}</td></tr>` : `<tr><td>Bundesamt für Soziale Sicherung, one-off <small>§ 19 Abs. 2 MuSchG, max. 210 €; not deducted from Elterngeld</small></td><td class="num">${eur(m.bas_total)}</td></tr>`}
+      <tr><td>Employer top-up: ${eur(m.employer_per_day)} per day, ${total} days <small>§ 20 MuSchG</small></td><td class="num">${eur(m.employer_total)}</td></tr>`;
+  }
+  if (m.raised) {
+    rows += `<tr><td>From ${longDate(m.raise_from)} the raised pay counts (§ 21 Abs. 4 MuSchG): net ${eur(m.raised.net_monthly)} / month, ${m.status === "beamtin" ? "pay continues at the new rate" : `${eur(Number(m.raised.kk_per_day) + Number(m.raised.employer_per_day))} per day`}. The totals include this; the daily rates above apply until then.</td><td></td></tr>`;
   }
   const foot = m.status === "beamtin" ? "" : `<tfoot><tr><td>Total</td><td class="num">${eur(m.total)}</td></tr></tfoot>`;
   const split = m.status === "beamtin" ? "" : `<p class="hint">${eur(m.before_birth)} for the ${m.days_before} days before birth and ${eur(m.from_birth)} from the day of birth. Benefits from the day of birth are deducted from Elterngeld day by day, and those months count as Basis months (§ 3 Abs. 1, § 4 Abs. 4 BEEG). Mutterschaftsgeld is tax-free but raises the tax rate on other income (§ 3 Nr. 1 d, § 32b EStG).</p>`;
@@ -670,37 +704,33 @@ function blockedReason(p, i, lm, cur, next) {
   return "";
 }
 
-function bonusWindow(p, n) {
-  const tl = p.timeline;
-  let last = 0;
-  tl.forEach((row) => row.forEach((t, k) => { if (["basis", "plus", "plus_tz", "bonus"].includes(t) && k < 32) last = Math.max(last, k + 1); }));
-  const start = last + 1;
-  if (start + 3 > 32) return null;
-  for (let lm = start; lm < start + 4; lm++) if (tl.some((row) => row[lm - 1] !== "none")) return null;
-  return start;
-}
-
+/** Partnerschaftsbonus as earned by the plan: parallel 24–32 h months in one block (§ 4b BEEG). */
 function bonusNotice(r) {
   const p = r.plan;
-  const b = p.budget;
-  if (!b?.parents?.[0]?.bonus_possible) return "";
-  const used = Math.max(...b.parents.map((q) => q.bonus_used));
-  if (used >= b.bonus_max) return `<div class="bonus-notice done"><strong>Partnerschaftsbonus: all ${b.bonus_max} months used.</strong></div>`;
-  const hours = $$(".parent").filter((x) => !x.hidden).map((x) => Number($("[name=part_time_hours]", x).value || 0));
-  const hoursOk = hours.every((h) => h >= 24 && h <= 32);
+  const s = p.budget?.bonus;
+  if (!s) return "";
+  const couple = r.parents.length > 1;
+  const span = (a, b) => (a === b ? `month ${a}` : `months ${a}–${b}`);
+  const found = s.parallel.length
+    ? `${couple ? "You both work" : "You work"} 24–32 h in ${s.parallel.map((x) => span(x.from, x.to)).join(", ")}.`
+    : `Your plan has no month in which ${couple ? "you both work" : "you work"} 24–32 h.`;
+  const rule = `<p class="hint">Rule (§ 4b BEEG): ${couple ? "months in which both work 24–32 h/week at the same time" : "months in which you work 24–32 h/week"}, in one unbroken block: 1 → 0, 2 → 2, 3 → 3, 4 or more → 4 bonus months${couple ? " for each parent" : ""}.</p>`;
+  const box = (cls, title, body) => `<div class="bonus-notice${cls}"><p><strong>Partnerschaftsbonus: ${title}</strong></p>${body}${rule}</div>`;
+  if (!s.earned) {
+    const how = `${s.longest === 1 ? "One month alone earns nothing. " : ""}Set h/week to 24–32 for ${couple ? "both parents" : "yourself"} in at least 2 consecutive months (this also works when no months are left); the button to take them then appears here.`;
+    return box(" inactive", "not earned yet", `<p>${found} ${how}</p>`);
+  }
+  if (s.claimed >= s.earned) {
+    return box(" done", `${s.claimed} month${s.claimed > 1 ? "s" : ""}${couple ? " each" : ""} in your plan`, `<p>${found}</p>`);
+  }
   const perMonth = r.parents.reduce((sum, x) => sum + Number(x.amounts.plus_mit_teilzeit || x.amounts.plus), 0);
-  const missing = b.bonus_max - used;
-  const start = used === 0 ? bonusWindow(p, r.parents.length) : null;
-  const action = start
-    ? `<button type="button" class="bonus-add" data-bonus-start="${start}">Add ${missing} bonus months (months ${start}–${start + missing - 1})</button>`
-    : used ? `<span>Extend your bonus block to up to ${b.bonus_max} consecutive months in the table.</span>`
-      : "<span>Free 4 consecutive months in the table to add it.</span>";
-  return `<div class="bonus-notice">
-    <p><strong>Partnerschaftsbonus available: ${missing} more month${missing > 1 ? "s" : ""}${r.parents.length > 1 ? " for each parent" : ""}</strong>
-    – ${r.parents.every((x) => x.amounts.plus_mit_teilzeit) ? "about" : "up to about"} ${eur(perMonth * missing, false)} extra${r.parents.every((x) => x.amounts.plus_mit_teilzeit) ? "" : "; enter the planned part-time pay for the exact amount"}.</p>
-    <p>${hoursOk ? "Your planned hours (24–32 h/week) qualify." : `Needs 24–32 working hours/week ${r.parents.length > 1 ? "for both parents " : ""}in every bonus month. Bonus months start at 24 h/week where no planned hours fit – change them in the table.`}</p>
-    ${action}
-  </div>`;
+  const open = s.earned - s.claimed;
+  const action = s.claim
+    ? `<p><button type="button" class="bonus-add" data-bonus-claim="${s.claim.from}-${s.claim.to}">Take ${span(s.claim.from, s.claim.to)} as bonus months</button></p>`
+    : "<p>They can't be taken over automatically: change the month types in the table (bonus months must not replace Basis months or break another rule).</p>";
+  const onPlus = s.claim && p.timeline.some((row) => row.slice(s.claim.from - 1, s.claim.to).includes("plus_tz"));
+  return box("", `${s.earned} months earned${couple ? " for each parent" : ""}`,
+    `<p>${found} ${s.claimed ? `${s.claimed} of them already count as bonus months. ` : ""}Bonus months don't use up your Elterngeld months: ${open} more${couple ? " each" : ""}, about ${eur(perMonth * open, false)}.${onPlus ? ' Your "Plus + work" months are freed by this – you receive the extra amount once you use them elsewhere.' : ""}</p>${action}`);
 }
 
 const FIX_TYPE = { none: "nothing", basis: "Basis", plus: "Plus", plus_tz: "Plus + work", bonus: "Bonus", ez: "leave only" };
@@ -854,15 +884,14 @@ $("#plan-section").addEventListener("click", (e) => {
     sel.dispatchEvent(new Event("change", { bubbles: true }));
     return;
   }
-  const add = e.target.closest("[data-bonus-start]");
-  if (add && window.__lastResult) {
-    const p = window.__lastResult.plan;
-    const start = Number(add.dataset.bonusStart);
-    const missing = p.budget.bonus_max - Math.max(...p.budget.parents.map((q) => q.bonus_used));
-    currentTimeline = p.timeline.map((row) => row.slice());
-    currentTimeline.forEach((row) => { for (let lm = start; lm < start + missing; lm++) row[lm - 1] = "bonus"; });
+  const claim = e.target.closest("[data-bonus-claim]");
+  if (claim && window.__lastResult) {
+    const [from, to] = claim.dataset.bonusClaim.split("-").map(Number);
+    currentTimeline = window.__lastResult.plan.timeline.map((row) => row.slice());
+    const worked = window.__lastResult.plan.hours;
     currentHours = hoursFromResult();
-    currentHours.forEach((row) => { for (let lm = start; lm < start + missing; lm++) row[lm - 1] = null; });
+    currentTimeline.forEach((row) => { for (let lm = from; lm <= to; lm++) row[lm - 1] = "bonus"; });
+    currentHours.forEach((row, i) => { for (let lm = from; lm <= to; lm++) row[lm - 1] = worked[i] ? Number(worked[i][lm - 1]) : null; });
     runAnalysis({ keepScroll: true });
     return;
   }
@@ -924,7 +953,7 @@ function pensionCard(r) {
     <p class="hint">Points for the statutory pension from Mutterschutz until the end of the 36 months of Kindererziehungszeit (${esc(window)}), compared with working your contract hours without a child. Kindererziehungszeit adds 0,0833 points per month for 36 months from the month after birth, on top of points from salary up to the contribution ceiling (§§ 56, 70 SGB VI). Elterngeld and Mutterschaftsgeld themselves carry no pension contributions; Mutterschutz counts as Anrechnungszeit (§ 58). "Top-up to age 10": until the child's 10th birthday, the parent with the Kindererziehungszeit gets half the points from salary on top (max. 0,0278 per month, or 0,0278 for two children under 10 even without salary), up to 0,0833 per month in total – only with at least 25 years of pension-relevant periods at retirement (§§ 57, 70 Abs. 3a SGB VI). It assumes the pre-birth salary after the plan and older children credited to the same parent.</p>
     <label class="field kez"><span class="t">Kindererziehungszeit credited to</span><small>default: the mother; the other parent only by joint declaration to the Deutsche Rentenversicherung (§ 56 Abs. 2)</small><select id="kez-parent">${options}</select></label>
     <div class="table-scroll"><table><thead><tr><th></th><th class="num">Without child</th><th class="num">From salary</th><th class="num">Kindererziehungszeit</th><th class="num">Top-up to age 10</th><th class="num">With child</th><th class="num">Difference</th><th class="num">Pension / month</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <p class="hint">1 point = ${eur(p.rentenwert)} monthly pension (aktueller Rentenwert from 01.07.2026), shown in today's value. Average earnings: 2026 provisional, 2027 cabinet decision${estimated.length ? `; ${estimated.join(", ")} estimated with 2027 figures` : ""}. Months after the plan count as back at work with the hours in the table.</p></div>`;
+    <p class="hint">1 point = ${eur(p.rentenwert)} monthly pension (aktueller Rentenwert from 01.07.2026), shown in today's value. Average earnings: 2026 and 2027 provisional${estimated.length ? `; ${estimated.join(", ")} estimated with 2027 figures` : ""}. Months after the plan count as back at work with the hours in the table.</p></div>`;
 }
 
 function healthCard(r) {
@@ -1064,7 +1093,7 @@ function recs(r) {
 function render(r) {
   window.__lastResult = r;
   $("#plan-section").innerHTML = planner(r) + socialCards(r);
-  $("#results").innerHTML = verdict(r) + planAlert(r, false) + amounts(r) + mutterschutz(r) + `<p class="plan-link"><a href="#plan">Plan months, hours and Elternzeit below</a></p>` + recs(r) +
+  $("#results").innerHTML = verdict(r) + planAlert(r, false) + amounts(r) + takeHome(r) + mutterschutz(r) + `<p class="plan-link"><a href="#plan">Plan months, hours and Elternzeit below</a></p>` + recs(r) +
     `<p class="hint">Calculated with the official BMF Lohnsteuer program ${r.scope.tax_year_before_birth}, average KV-Zusatzbeitrag ${String(r.scope.kv_zusatzbeitrag_used_pct).replace(".", ",")} %. This is not legal or tax advice; the Elterngeldstelle decides.</p>`;
   refreshNav();
 }

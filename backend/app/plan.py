@@ -89,8 +89,8 @@ class ParentContext:
     earned_before: bool = True  # had earned income before birth (needed for the Partnermonate, § 4 Abs. 3 Satz 2)
     civil_servant: bool = False
     contract_hours: Decimal = Decimal(40)
-    # weekly hours -> (gross, net) salary per month; None = no salary model
-    pay: Callable[[Decimal], tuple[Decimal, Decimal]] | None = None
+    # (weekly hours, a date in the month) -> (gross, net) salary per month; None = no salary model
+    pay: Callable[[Decimal, date], tuple[Decimal, Decimal]] | None = None
     # (avg. gross of Basis months with work, avg. gross of Plus/Bonus months with work, Geschwisterbonus)
     # -> (Basis amount with work, Plus amount with work); § 2 Abs. 3 Satz 3 BEEG averages per group
     work_amounts: Callable[[Decimal | None, Decimal | None, bool], tuple[Decimal | None, Decimal | None]] | None = None
@@ -293,6 +293,54 @@ def _validate(tl: list[list[str]], parents: list[ParentContext], single_parent_4
     return list(dict.fromkeys(errors))
 
 
+def _bonus_status(tl: list[list[str]], parents: list[ParentContext], hours: list[list[Decimal]] | None,
+                  single_parent_4c: bool, simultaneous_exception: bool) -> dict:
+    """Partnerschaftsbonus earned by the plan (§ 4b BEEG). A Lebensmonat counts when both parents work
+    24–32 h/week in it (§ 4c Abs. 2: a single parent alone). Each such month of one unbroken block of at
+    least 2 gives each parent one bonus month, at most 4 (§ 4b Abs. 1–3): 1 month → 0, 2 → 2, 3 → 3, 4+ → 4.
+
+    `claim` is a block the plan could turn into bonus months without breaking a rule and without giving up
+    Basis months; None if nothing is left to claim."""
+    n = len(tl)
+    claimed = sorted({lm for row in tl for lm in range(1, MAX_LM + 1) if row[lm - 1] == "bonus"})
+
+    def weekly(i: int, lm: int) -> Decimal:
+        if hours is not None:
+            return hours[i][lm - 1]
+        kind = tl[i][lm - 1]
+        works = kind in WORK_TYPES or (kind == "basis" and parents[i].part_time_in_basis)
+        return parents[i].part_time_hours if works else ZERO
+
+    possible = n == 2 or single_parent_4c
+    parallel = [lm for lm in range(1, EG_LAST_LM + 1)
+                if possible and all(BONUS_MIN_H <= weekly(i, lm) <= BONUS_MAX_H for i in range(n))]
+    runs = _runs(parallel)
+    longest = max((last - first + 1 for first, last in runs), default=0)
+    earned = min(longest, 4) if longest >= 2 else 0
+
+    claim = None
+    if earned > len(claimed):
+        options = []
+        for first, last in runs:
+            for frm in range(first, last - earned + 2):
+                months = range(frm, frm + earned)
+                if not set(claimed) <= set(months) or any(row[lm - 1] == "basis" for row in tl for lm in months):
+                    continue
+                changed = [row[:] for row in tl]
+                for row in changed:
+                    for lm in months:
+                        row[lm - 1] = "bonus"
+                if not _validate(changed, parents, single_parent_4c, simultaneous_exception, hours):
+                    # months already on Plus + work give the most back to the budget
+                    freed = sum(row[lm - 1] == "plus_tz" for row in tl for lm in months)
+                    options.append((-freed, frm))
+        if options:
+            frm = min(options)[1]
+            claim = {"from": frm, "to": frm + earned - 1}
+    return {"parallel": [{"from": a, "to": b} for a, b in runs], "longest": longest, "earned": earned,
+            "claimed": len(claimed), "claim": claim}
+
+
 @dataclass(frozen=True)
 class MaternityCredit:
     """Mutterschaftsleistungen of the birthing parent from the day of birth.
@@ -305,6 +353,24 @@ class MaternityCredit:
     end: date  # last day of the Schutzfrist after birth
     credited_per_day: Decimal | None = None
     paid_per_day: Decimal | None = None
+    # rates after a pay raise that takes effect during the Schutzfrist (§ 21 Abs. 4 Nr. 2 MuSchG)
+    later_from: date | None = None
+    later_credited_per_day: Decimal | None = None
+    later_paid_per_day: Decimal | None = None
+
+    def over(self, start: date, days: int) -> tuple[Decimal | None, Decimal | None]:
+        """(credited, paid) in total for `days` days from `start`."""
+        later = 0
+        if self.later_from is not None:
+            later = min(max((start + timedelta(days=days - 1) - self.later_from).days + 1, 0), days)
+
+        def total(rate: Decimal | None, raised: Decimal | None) -> Decimal | None:
+            if rate is None:
+                return None
+            return rate * (days - later) + (rate if raised is None else raised) * later
+
+        return (total(self.credited_per_day, self.later_credited_per_day),
+                total(self.paid_per_day, self.later_paid_per_day))
 
 
 def forced_basis_months(birth: date, birthing: int | None, maternity: MaternityCredit | None) -> list[int]:
@@ -410,7 +476,8 @@ def evaluate(
     for i, p in enumerate(parents):
         row_pay = [(ZERO, ZERO)] * MAX_LM
         if eff is not None and p.pay is not None:
-            row_pay = [p.pay(h) if h > 0 else (ZERO, ZERO) for h in eff[i]]
+            row_pay = [p.pay(h, lebensmonat(birth, k + 1)[0] + timedelta(days=14)) if h > 0 else (ZERO, ZERO)
+                       for k, h in enumerate(eff[i])]
         pay_rows.append(row_pay)
 
         def avg(types: tuple[str, ...]) -> Decimal | None:
@@ -457,12 +524,13 @@ def evaluate(
             if covered and maternity is not None:
                 days = (end - start).days + 1
                 share = amount * Decimal(covered) / Decimal(days)  # Elterngeld for the covered days
-                credit = share if maternity.credited_per_day is None else min(share, maternity.credited_per_day * covered)
+                credited, paid = maternity.over(start, covered)
+                credit = share if credited is None else min(share, credited)
                 entry["elterngeld_before_credit"] = amount
                 amount = cent(amount - credit)
                 entry["mutterschutz_days"] = covered
-                if maternity.paid_per_day is not None:
-                    entry["mutterschaftsgeld"] = cent(maternity.paid_per_day * covered)
+                if paid is not None:
+                    entry["mutterschaftsgeld"] = cent(paid)
                     maternity_total += entry["mutterschaftsgeld"]
             entry["amount"] = amount
             in_range = lm <= result.plan_end_lm
@@ -507,6 +575,8 @@ def evaluate(
     result.budget["simultaneous_basis_allowed"] = simultaneous_exception  # § 4 Abs. 6 Satz 4 BEEG
     result.budget["mutterschutz_months"] = forced
     result.budget["birthing"] = birthing
+    if len(parents) == 2 or single_parent_4c:
+        result.budget["bonus"] = _bonus_status(tl, parents, eff, single_parent_4c, simultaneous_exception)
     return result
 
 

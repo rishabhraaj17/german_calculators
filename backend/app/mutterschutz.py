@@ -29,7 +29,6 @@ from .pap.interpreter import SUPPORTED_YEARS, load_pap
 MG_MAX_PER_DAY = Decimal(13)  # § 24i Abs. 2 Satz 2 SGB V
 BAS_MAX_TOTAL = Decimal(210)  # § 19 Abs. 2 MuSchG
 CHURCH_RATE_ACTUAL = Decimal("0.09")  # 9 % in 14 Länder (8 % in Bavaria and Baden-Württemberg)
-PV_CHILDLESS_SURCHARGE = Decimal("0.006")  # § 55 Abs. 3 SGB XI
 PV_REDUCTION_PER_CHILD = Decimal("0.0025")  # § 55 Abs. 3a SGB XI (2nd to 5th child under 25)
 _STKL = {"I": 1, "II": 2, "III": 3, "IV": 4, "IV_FAKTOR": 4, "V": 5, "VI": 6}
 
@@ -71,21 +70,36 @@ class Mutterschaftsgeld:
     employer_per_day: Decimal  # employer top-up per calendar day
     bas_total: Decimal  # one-off from the Bundesamt für Soziale Sicherung
     credited_per_day: Decimal  # amount per day credited against Elterngeld (§ 3 BEEG)
+    # A permanent pay change after the reference months counts from the day it takes effect
+    # (§ 21 Abs. 4 Nr. 2 MuSchG): the rates from `later_from` on.
+    later: "Mutterschaftsgeld | None" = None
+    later_from: date | None = None
 
     @property
     def paid_per_day(self) -> Decimal:
         return self.kk_per_day + self.employer_per_day
 
-    def amount_for_days(self, days: int) -> Decimal:
-        return cent(self.paid_per_day * days)
+    def per_day(self, field: str, first: date, last: date) -> Decimal:
+        """Sum of a daily rate ("kk_per_day", ...) over [first, last], honouring a later pay change."""
+        days = max((last - first).days + 1, 0)
+        later_days = 0
+        if self.later is not None and self.later_from is not None:
+            later_days = min(max((last - self.later_from).days + 1, 0), days)
+        total = getattr(self, field) * (days - later_days)
+        if later_days:
+            total += getattr(self.later, field) * later_days
+        return cent(total)
+
+    def paid(self, first: date, last: date) -> Decimal:
+        return self.per_day("paid_per_day", first, last)
 
     @property
     def before_birth(self) -> Decimal:
-        return self.amount_for_days(self.fristen.days_before)
+        return self.paid(self.fristen.start, self.fristen.birth - timedelta(days=1))
 
     @property
     def from_birth(self) -> Decimal:
-        return self.amount_for_days(1 + self.fristen.days_after)
+        return self.paid(self.fristen.birth, self.fristen.end)
 
     @property
     def total(self) -> Decimal:
@@ -115,11 +129,16 @@ def estimate_net_monthly(
     gross: Decimal, *, erwerbsart: Erwerbsart, steuerklasse: Steuerklasse, faktor: Decimal, kirchensteuer: bool,
     kinderfreibetraege: Decimal, kv_art: str, children_under_25: int, year: int,
 ) -> Decimal:
-    """Rough payslip net pay (real tax class and contributions, not the notional Elterngeld net)."""
+    """Rough payslip net pay (real tax class and contributions, not the notional Elterngeld net).
+
+    Contributions use the values of `year`. The wage tax uses the latest official program: for 2027 that is
+    the 2026 one, which employers must keep applying until the 2027 programs are published (BMF letter of
+    04.12.2026); the 2027 income-tax reform had not been passed on 25.12.2026."""
     if gross <= 0:
         return ZERO
     pap_year = _pap_year(year)
     ty = P.TAX_YEARS[pap_year]
+    sy = P.social_year(year)
     childless = children_under_25 == 0
     pva = max(0, min(children_under_25, 5) - 1)
     pap = load_pap(pap_year)
@@ -130,12 +149,12 @@ def estimate_net_monthly(
     tax = (Decimal(out["LSTLZZ"]) + Decimal(out["SOLZLZZ"])) / 100 + cent(Decimal(out["BK"]) / 100 * CHURCH_RATE_ACTUAL)
     sv = ZERO
     if erwerbsart == Erwerbsart.ANGESTELLT:
-        rv_base = min(gross, ty.bbg_rv / 12)
+        rv_base = min(gross, sy.bbg_rv / 12)
         sv += rv_base * (ty.rv_rate_total / 2) + rv_base * P.ALV_AN_RATE
         if kv_art in ("gkv_pflicht", "gkv_freiwillig"):
-            kv_base = min(gross, ty.bbg_kv / 12)
-            pv_rate = P.PV_AN_RATE + (PV_CHILDLESS_SURCHARGE if childless else -PV_REDUCTION_PER_CHILD * pva)
-            sv += kv_base * (P.KV_AN_GENERAL_RATE + ty.avg_kv_zusatzbeitrag_pct / 200) + kv_base * pv_rate
+            kv_base = min(gross, sy.bbg_kv / 12)
+            pv_rate = P.PV_AN_RATE + (sy.pv_childless if childless else -PV_REDUCTION_PER_CHILD * pva)
+            sv += kv_base * (P.KV_AN_GENERAL_RATE + sy.avg_zusatzbeitrag_pct / 200) + kv_base * pv_rate
     return cent(max(gross - tax - sv, ZERO))
 
 
