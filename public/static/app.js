@@ -56,6 +56,7 @@ addParent(1, "Parent B", false);
 
 let currentTimeline = null; // month plan from the planner; null = default starting plan
 let currentHours = null; // weekly hours per parent and month; null entries = default for the month type
+let classChanges = []; // planned tax class changes: {month: "YYYY-MM", classes: [A, B]}
 let currentKez = null; // parent index credited with the Kindererziehungszeit (§ 56 SGB VI); null = default
 
 function syncHousehold() {
@@ -72,7 +73,7 @@ function syncMode() {
   ["quick", "estimate", "bescheid", "payslip"].forEach((m) => document.body.classList.toggle(`mode-${m}`, form.zve_mode.value === m));
 }
 form.addEventListener("change", (e) => {
-  if (e.target.name === "household") { syncHousehold(); currentTimeline = null; currentHours = null; currentKez = null; }
+  if (e.target.name === "household") { syncHousehold(); currentTimeline = null; currentHours = null; currentKez = null; classChanges = []; }
   if (e.target.name === "zve_mode") syncMode();
 });
 function syncCapYear() {
@@ -85,9 +86,39 @@ function syncCapYear() {
     : "Use the Steuerbescheid of the calendar year before birth – an older one does not count (§ 1 Abs. 8 BEEG).";
 }
 form.birth_date.addEventListener("input", syncCapYear);
+
+// ---------- filing dates in "How to apply" ---------------------------------
+// Same month arithmetic as add_months in plan.py: the day is clamped to the month's length.
+function addMonths(d, n) {
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, Math.min(d.getUTCDate(), last)));
+}
+const addDays = (d, n) => new Date(d.getTime() + n * 864e5);
+function syncApplyDates() {
+  const birth = form.birth_date.valueAsDate;
+  const ok = Boolean(birth) && birth.getUTCFullYear() >= 2026;
+  $("#apply-empty").hidden = ok;
+  $("#apply-dates").hidden = !ok;
+  if (!ok) return;
+  const due = form.due_date.valueAsDate || birth;
+  // § 3 Abs. 2 MuSchG: 12 weeks after premature, multiple or disability births, else 8
+  const weeks = form.premature_or_disability.checked || Number(form.children_expected.value) > 1 ? 12 : 8;
+  const dates = {
+    certificate: addDays(due, -49),
+    protection: addDays(due, -42),
+    "leave-birth": addDays(due, -49),
+    // days not taken before an early birth are added after it (§ 3 Abs. 2 Satz 3 MuSchG)
+    "leave-after": addDays(birth, (weeks - 7) * 7 + 1 + Math.max(0, Math.min(42, (due - birth) / 864e5))),
+    elterngeld: addDays(addMonths(birth, 4), -1),
+    kindergeld: new Date(Date.UTC(birth.getUTCFullYear(), birth.getUTCMonth() + 7, 0)),
+  };
+  Object.entries(dates).forEach(([k, d]) => { $(`[data-date="${k}"]`).textContent = d.toLocaleDateString("de-DE", { timeZone: "UTC" }); });
+}
+["birth_date", "due_date", "premature_or_disability", "children_expected"].forEach((n) => form[n].addEventListener("input", syncApplyDates));
 syncHousehold();
 syncMode();
 syncCapYear();
+syncApplyDates();
 
 function addSibling(birthDate = "", disability = false) {
   const row = document.createElement("div");
@@ -204,6 +235,8 @@ function buildRequest() {
     timeline: currentTimeline && currentTimeline.length === parents.length ? currentTimeline : null,
     hours: currentHours && currentHours.length === parents.length ? currentHours : null,
     kez_parent: currentKez !== null && currentKez < parents.length ? currentKez : null,
+    class_changes: form.household.value === "married" ? classChanges : [],
+    childcare: { ...childcareChoice },
   };
 }
 
@@ -262,11 +295,14 @@ function snapshot() {
   if (!request.timeline && shown && shown.length === request.parents.length) request.timeline = shown;
   const shownHours = window.__lastResult?.plan?.hours;
   if (!request.hours && shownHours?.length === request.parents.length) request.hours = shownHours.map((row) => row.map(Number));
-  return { app: FILE_MARKER, version: 1, saved_at: new Date().toISOString(), zve_mode: form.zve_mode.value, request };
+  return { app: FILE_MARKER, version: 1, saved_at: new Date().toISOString(), zve_mode: form.zve_mode.value, request,
+    ...(checklistText ? { checklist: checklistText } : {}) };
 }
 
-async function restore(data, message) {
+async function restore(data, message, { keepChecklist = false } = {}) {
   fillForm(data);
+  // a file replaces the checklist; "Load" keeps the one on screen, whose ticks are newer than the last save
+  if (typeof data.checklist === "string" && !(keepChecklist && checklistText)) setChecklist(data.checklist);
   notify(message);
   if (form.birth_date.value) await runAnalysis();
 }
@@ -338,9 +374,12 @@ function fillForm(data) {
   syncHousehold();
   syncMode();
   syncCapYear();
+  syncApplyDates();
   currentTimeline = Array.isArray(req.timeline) ? req.timeline : null;
   currentHours = Array.isArray(req.hours) ? req.hours : null;
   currentKez = Number.isInteger(req.kez_parent) ? req.kez_parent : null;
+  classChanges = Array.isArray(req.class_changes) ? req.class_changes : [];
+  childcareChoice = { ...(req.childcare || {}) };
 }
 
 let notifyTimer;
@@ -386,7 +425,7 @@ $("#load").addEventListener("click", async () => {
   const saved = readSaved();
   if (!saved) return;
   try {
-    await restore(saved, "Saved numbers and month plan loaded.");
+    await restore(saved, "Saved numbers and month plan loaded.", { keepChecklist: true });
   } catch (err) {
     notify(err.message);
   }
@@ -400,7 +439,7 @@ $("#export").addEventListener("click", () => {
   a.download = `elterngeld-check-${data.request.birth_date || "draft"}.json`;
   a.click();
   URL.revokeObjectURL(a.href);
-  notify("File exported. It contains your salary data – store it safely.");
+  notify("File exported. It contains your salary data and checklist – store it safely.");
 });
 
 $("#import").addEventListener("click", () => $("#import-file").click());
@@ -415,6 +454,58 @@ $("#import-file").addEventListener("change", async (e) => {
   }
 });
 refreshLoadButton();
+
+// ---------- checklist page --------------------------------------------------
+const CHECKLIST_KEY = "elterngeld-check:checklist";
+let checklistText = "";
+try { checklistText = localStorage.getItem(CHECKLIST_KEY) || ""; } catch { /* storage blocked: lives until reload */ }
+
+function showProgress() {
+  const { done, total } = Checklist.progress(checklistText);
+  $("#checklist-progress").textContent = total ? `${done} of ${total} done` : "";
+}
+
+function setChecklist(text, { redraw = true } = {}) {
+  checklistText = text;
+  try {
+    if (text) localStorage.setItem(CHECKLIST_KEY, text);
+    else localStorage.removeItem(CHECKLIST_KEY);
+  } catch {
+    notify("This browser blocks local storage. Use Export file to keep your ticks.");
+  }
+  showProgress();
+  if (!redraw) return;
+  $("#checklist-pick").textContent = text ? "Replace from file" : "Add checklist file";
+  $("#checklist-remove").hidden = !text;
+  $("#checklist-body").innerHTML = text ? Checklist.render(text)
+    : "<p>No checklist yet. Add a Markdown file (lines like <code>- [ ] task</code>), or import a saved file that contains one.</p>";
+}
+
+$("#checklist-pick").addEventListener("click", () => $("#checklist-file").click());
+$("#checklist-file").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  if (checklistText && !confirm("Replace the checklist on screen? Ticks of unchanged tasks are kept.")) return;
+  setChecklist(Checklist.carryTicks(checklistText, await file.text()));
+});
+$("#checklist-remove").addEventListener("click", () => {
+  if (confirm("Remove the checklist from this browser? Export a file first if you want to keep it.")) setChecklist("");
+});
+$("#checklist-body").addEventListener("change", (e) => {
+  if (e.target.matches("input[data-line]")) setChecklist(Checklist.toggle(checklistText, Number(e.target.dataset.line), e.target.checked), { redraw: false });
+});
+setChecklist(checklistText);
+
+function showView() {
+  const onChecklist = location.hash === "#checklist";
+  const wasOnChecklist = document.body.classList.contains("view-checklist");
+  document.body.classList.toggle("view-checklist", onChecklist);
+  if (onChecklist) scrollTo(0, 0);
+  else if (wasOnChecklist) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  markCurrentSection();
+}
+addEventListener("hashchange", showView);
 
 // ---------- rendering -----------------------------------------------------
 function renderError(msg) {
@@ -603,6 +694,67 @@ function bonusBar(b) {
   const slots = Array.from({ length: b.bonus_max }, (_, k) =>
     `<span class="slot bonus${k < s.claimed ? " used" : k < s.earned ? " earned" : " locked"}"></span>`).join("");
   return `<span class="pool-plus" aria-hidden="true">+</span><div class="pool-bonus" role="img" aria-label="Partnerschaftsbonus: ${s.earned} of ${b.bonus_max} months earned, ${s.claimed} taken">${slots}</div>`;
+}
+
+// ---------- tax class changes along the plan ----------
+const ymNext = (ym) => { const [y, m] = ym.split("-").map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`; };
+const ymLabel = (ym) => { const [y, m] = ym.split("-"); return `${m}/${y}`; };
+const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+
+/** A sensible next change: first after the Schutzfrist starts, then when the birthing parent earns again. */
+function nextClassChange(r) {
+  const birthing = r.plan.budget.birthing ?? 0;
+  const earliest = ymNext(thisMonth());
+  const last = classChanges.length ? classChanges.map((c) => c.month).sort().at(-1) : null;
+  let month;
+  let classes;
+  if (!last) {
+    month = r.mutterschutz?.start ? ymNext(r.mutterschutz.start.slice(0, 7)) : earliest;
+    classes = birthing === 0 ? ["V", "III"] : ["III", "V"]; // III for the parent who keeps earning
+  } else {
+    const back = r.plan.rows.find((row) => row.lm > 2 && row.parents[birthing].gross_pay);
+    // a Lebensmonat counts for the calendar month of its 15th day, as in the salary figures
+    const mid = back && new Date(Date.parse(back.start) + 14 * 864e5).toISOString().slice(0, 7);
+    month = mid || ymNext(last);
+    classes = ["IV", "IV"];
+    if (month <= last) month = ymNext(last);
+  }
+  return { month: month < earliest ? earliest : month, classes };
+}
+
+function classChangesBox(r) {
+  if (!r.plan.classes) return ""; // only married couples and registered partners
+  const months = [];
+  for (let m = ymNext(thisMonth()), k = 0; k < 40; k++, m = ymNext(m)) months.push(m);
+  const name = (i) => esc(r.parents[i].label);
+  const rows = classChanges.map((c, k) => {
+    const taken = new Set(classChanges.filter((_, j) => j !== k).map((x) => x.month));
+    const list = months.includes(c.month) ? months : [c.month, ...months];
+    return `<li><label>From <select data-change="${k}" data-field="month">${list.map((m) => `<option value="${m}"${m === c.month ? " selected" : ""}${taken.has(m) ? " disabled" : ""}>${ymLabel(m)}</option>`).join("")}</select></label>
+      <label>classes <select data-change="${k}" data-field="classes">${[["IV", "IV"], ["III", "V"], ["V", "III"]].map((o) => `<option value="${o.join()}"${o.join() === c.classes.join() ? " selected" : ""}>${name(0)} ${o[0]} · ${name(1)} ${o[1]}</option>`).join("")}</select></label>
+      <button type="button" class="link" data-remove-change="${k}">Remove</button></li>`;
+  }).join("");
+
+  const effect = r.social?.tax_class?.changes;
+  let result = "";
+  if (effect?.months.length) {
+    const total = Number(effect.total_difference);
+    const span = `${ymLabel(effect.months[0].month)} to ${ymLabel(effect.months.at(-1).month)}`;
+    const detail = effect.months.map((m) => `<tr><th>${ymLabel(m.month)}</th><td>${m.classes.map(className).join(" / ")}${m.one_off ? " <small>incl. one-off payment</small>" : ""}</td>
+      ${m.in_hand.map((x) => `<td class="num">${Number(x) ? eur(x) : "–"}</td>`).join("")}
+      <td class="num ${Number(m.difference) > 0 ? "pos" : Number(m.difference) < 0 ? "neg" : ""}">${Number(m.difference) > 0 ? "+" : ""}${Number(m.difference) ? eur(m.difference) : "–"}</td></tr>`).join("");
+    const refStart = r.mutterschutz?.start?.slice(0, 7);
+    const early = refStart && classChanges.some((c) => c.month < refStart);
+    result = `<p class="pick">${total >= 0 ? `About ${eur(total, false)} more` : `About ${eur(-total, false)} less`} take-home pay from ${span} than with your current classes.</p>
+      <p class="hint">Your income tax for the year stays the same: this amount comes out of your tax refund, or adds to a back payment. III/V makes a tax return mandatory.${early ? " A change before Mutterschutz also changes Mutterschaftsgeld; your employer may disregard it if it does not match your two incomes (BAG 5 AZR 378/20)." : ""}</p>
+      <details><summary>Month by month, including the months before the birth</summary><div class="table-scroll"><table class="choice-table"><thead><tr><th>Month</th><th>Classes</th>${r.parents.map((_, i) => `<th class="num">${name(i)}</th>`).join("")}<th class="num">Change</th></tr></thead><tbody>${detail}</tbody></table></div>
+      <p class="hint">Salary and one-off payments after tax; Elterngeld and Mutterschaftsgeld are not included.</p></details>`;
+  }
+  return `<section class="class-changes"><h3>Tax class changes</h3>
+    <p class="hint">Now: ${name(0)} ${className(r.social.tax_class.options.find((o) => o.current).classes[0])}, ${name(1)} ${className(r.social.tax_class.options.find((o) => o.current).classes[1])}. Add a change and the salary figures below follow it. File each one with the Finanzamt in the month before it starts; for the current year until 30 November (§ 39 Abs. 6 EStG).</p>
+    ${rows ? `<ul>${rows}</ul>` : ""}
+    ${classChanges.length < 12 ? '<button type="button" class="link" data-add-change>Add a change</button>' : ""}
+    ${result}</section>`;
 }
 
 function budget(r) {
@@ -795,7 +947,7 @@ function planner(r) {
       return `<td class="t-${c.type}">
         <select data-parent="${i}" data-lm="${row.lm}" aria-label="${esc(r.parents[i].label)}, Lebensmonat ${row.lm}">${options(c.type, row.lm, i)}</select></td>
         <td class="hrs-cell t-${c.type}"><input class="hrs" type="number" inputmode="decimal" min="0" max="60" step="0.5" value="${Number(c.hours ?? 0)}" data-parent="${i}" data-lm="${row.lm}" aria-label="${esc(r.parents[i].label)}, hours per week in Lebensmonat ${row.lm}"${locked ? " disabled" : ""}></td>
-        <td class="num">${c.net_pay ? `${eur(c.net_pay)}<small>gross ${eur(c.gross_pay, false)}</small>` : ""}</td>
+        <td class="num">${c.net_pay ? `${eur(c.net_pay)}<small>gross ${eur(c.gross_pay, false)}</small>${classChanges.length && p.classes ? `<small>class ${className(p.classes[row.lm - 1][i])}</small>` : ""}` : ""}</td>
         <td class="num t-${c.type}"${c.mutterschutz_days ? ` title="${c.mutterschutz_days} days of Mutterschutz: Elterngeld ${eur(c.elterngeld_before_credit)} minus credited Mutterschaftsgeld"` : ""}>${eg ? eur(c.amount) : ""}${c.mutterschaftsgeld ? `<small class="mg">+${eur(c.mutterschaftsgeld)} MG</small>` : ""}</td>
         <td class="num total">${Number(c.total_net) ? eur(c.total_net) : ""}</td>`;
     }).join("");
@@ -823,6 +975,7 @@ function planner(r) {
     ${notes ? `<ul class="checks">${notes}</ul>` : ""}
     ${budget(r)}
     ${bonusNotice(r)}
+    ${classChangesBox(r)}
     ${key}
     <p class="hint scroll-hint">Swipe the table sideways to see both parents.</p>
     <div class="table-scroll"><table class="timeline">${cols}<thead><tr><th rowspan="2">#</th><th rowspan="2">From</th>${head1}</tr><tr>${head2}</tr></thead>
@@ -859,6 +1012,23 @@ $("#plan-section").addEventListener("change", (e) => {
     runAnalysis({ keepScroll: true });
     return;
   }
+  const care = e.target.closest("[data-care]");
+  if (care) {
+    const key = care.dataset.care;
+    if (care.type === "checkbox") childcareChoice[key] = care.checked;
+    else if (care.value === "") delete childcareChoice[key];
+    else childcareChoice[key] = ["type", "start"].includes(key) ? care.value : Number(care.value);
+    runAnalysis({ keepScroll: true });
+    return;
+  }
+  const change = e.target.closest("select[data-change]");
+  if (change) {
+    const next = classChanges.map((c) => ({ ...c }));
+    next[Number(change.dataset.change)][change.dataset.field] = change.dataset.field === "classes" ? change.value.split(",") : change.value;
+    classChanges = next.sort((a, b) => a.month.localeCompare(b.month));
+    runAnalysis({ keepScroll: true });
+    return;
+  }
   const sel = e.target.closest("select[data-lm]");
   const hrs = e.target.closest("input.hrs");
   const i = Number((sel || hrs)?.dataset.parent);
@@ -884,6 +1054,13 @@ $("#plan-section").addEventListener("click", (e) => {
     sel.dispatchEvent(new Event("change", { bubbles: true }));
     return;
   }
+  const removed = e.target.closest("[data-remove-change]");
+  if ((removed || e.target.closest("[data-add-change]")) && window.__lastResult) {
+    classChanges = removed ? classChanges.filter((_, k) => k !== Number(removed.dataset.removeChange))
+      : [...classChanges, nextClassChange(window.__lastResult)].sort((a, b) => a.month.localeCompare(b.month));
+    runAnalysis({ keepScroll: true });
+    return;
+  }
   const claim = e.target.closest("[data-bonus-claim]");
   if (claim && window.__lastResult) {
     const [from, to] = claim.dataset.bonusClaim.split("-").map(Number);
@@ -906,6 +1083,107 @@ $("#plan-section").addEventListener("click", (e) => {
     showAllMonths = !showAllMonths;
     render(window.__lastResult, true);
   }
+});
+
+// ---------- childcare --------------------------------------------------------
+let childcareChoice = {}; // what differs from the defaults: type, start, work_from_home, stays_home, monthly_fee, hourly_rate
+const CARE_TYPES = [
+  ["krippe", "City or city-funded nursery"],
+  ["tagespflege", "City-funded childminder"],
+  ["private", "Private nursery"],
+  ["nanny", "Nanny at home"],
+  ["none", "No childcare"],
+];
+const CARE_LINKS = [
+  ["https://kitafinder.muenchen.de/elternportal/de/", "Register in kita finder+",
+    "City and city-funded nurseries and childminders; you can list several."],
+  ["https://stadt.muenchen.de/service/info/geschaftsbereich-kita/10110130/", "How kita finder+ and the waiting list work", ""],
+  ["https://stadt.muenchen.de/service/info/beratung-zur-kindertagespflege/1064195/", "City advice on childminders (Kindertagespflege)",
+    "Ask for a city-funded place."],
+  ["https://stadt.muenchen.de/service/info/elternberatung/10239397/", "Elternberatung: free help finding a place", ""],
+  ["https://stadt.muenchen.de/infos/kita-gebuehren-muenchen.html", "City nursery fees and reductions", ""],
+];
+const CARE_SERIES = [["capacity", "Both full time"], ["with", "With childcare"], ["without", "Without childcare"]];
+
+function careChart(c) {
+  const W = 720, H = 240, left = 48, right = 8, top = 10, bottom = 26;
+  const max = Math.ceil(Math.max(1, ...c.rows.flatMap((r) => CARE_SERIES.map(([k]) => Number(r[k])))) / 2000) * 2000;
+  const x = (i) => left + (i * (W - left - right)) / (c.rows.length - 1);
+  const y = (v) => top + (H - top - bottom) * (1 - Math.max(v, 0) / max);
+  const line = (k) => c.rows.map((r, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(Number(r[k])).toFixed(1)}`).join("");
+  const grid = Array.from({ length: max / 2000 + 1 }, (_, n) => n * 2000)
+    .map((v) => `<line class="grid" x1="${left}" x2="${W - right}" y1="${y(v)}" y2="${y(v)}"/><text x="${left - 6}" y="${y(v) + 4}" text-anchor="end">${v / 1000}k</text>`).join("");
+  const ticks = [1, 7, 13, 19, 25, 31, 36].map((lm) => `<text x="${x(lm - 1)}" y="${H - 8}" text-anchor="${lm === 36 ? "end" : "middle"}">${lm}</text>`).join("");
+  return `<ul class="care-legend">${CARE_SERIES.map(([k, name]) => `<li><span class="care-key ${k}"></span>${name}</li>`).join("")}</ul>
+    <div class="care-chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Household net money per month of your child's life: both full time, with childcare and without. The month table below has every value.">
+      ${grid}${ticks}<line class="cross" y1="${top}" y2="${H - bottom}" x1="-9" x2="-9"/>
+      ${["capacity", "without", "with"].map((k) => `<path class="series ${k}" d="${line(k)}"/>`).join("")}
+    </svg><div class="care-tip" hidden></div></div>
+    <p class="hint">Net money per month, by month of your child's life (1–36).</p>`;
+}
+
+function childcareCard(r) {
+  const c = r.childcare;
+  if (!c) return "";
+  const names = r.parents.map((p) => p.label);
+  const t = c.totals;
+  const gap = Number(t.without.lost);
+  const share = gap > 0 ? Math.round((100 * Number(t.bridged)) / gap) : 0;
+  const opt = (v, label, sel) => `<option value="${v}"${String(v) === String(sel) ? " selected" : ""}>${esc(label)}</option>`;
+  const controls = `<div class="care-controls">
+    <label>Childcare<select data-care="type">${CARE_TYPES.map(([v, l]) => opt(v, l, c.type)).join("")}</select></label>
+    ${c.type === "none" ? "" : `<label>From<input type="month" data-care="start" value="${esc(c.start)}"></label>`}
+    ${names.length > 1 && !childcareChoice.work_from_home ? `<label>Without care, at home<select data-care="stays_home">${opt("", `Automatic: ${names[c.stays_home]}`, childcareChoice.stays_home ?? "")}${names.map((n, i) => opt(i, n, childcareChoice.stays_home ?? "")).join("")}</select></label>` : ""}
+    ${c.type === "private" ? `<label>Fee a month, €<input type="number" min="0" max="10000" step="50" data-care="monthly_fee" value="${Number(childcareChoice.monthly_fee ?? 1200)}"></label>` : ""}
+    ${c.type === "nanny" ? `<label>Pay per hour, €<input type="number" min="1" max="200" step="1" data-care="hourly_rate" value="${Number(childcareChoice.hourly_rate ?? 19)}"></label>` : ""}
+    <label class="care-check"><input type="checkbox" data-care="work_from_home"${childcareChoice.work_from_home ? " checked" : ""}> We work from home: nobody stops work without childcare</label>
+  </div>`;
+  const tile = (title, value, note) => `<div class="care-tile"><span>${title}</span><strong>${eur(value, false)}</strong><small>${note}</small></div>`;
+  const tiles = `<div class="care-tiles">
+    ${tile("Earning capacity", t.capacity, "both salaries at full contract hours, after tax")}
+    ${tile("With childcare", t.with.left, `${eur(t.with.lost, false)} less than capacity · fees ${eur(t.with.fees, false)}`)}
+    ${tile("Without childcare", t.without.left, `${eur(t.without.lost, false)} less than capacity`)}
+  </div>
+  <p class="care-bridge">${childcareChoice.work_from_home ? `Both keep the hours in your plan, so childcare only adds <strong>${eur(t.with.fees, false)}</strong> in fees. Without it you look after your child during working hours; check that your employers allow that.`
+    : c.type === "none" ? "You chose no childcare. Pick a kind above to see how much of the gap it closes."
+    : Number(t.bridged) >= 0 ? `Childcare leaves you <strong>${eur(t.bridged, false)}</strong> more after fees and closes <strong>${share} %</strong> of the gap.`
+      : `This childcare costs <strong>${eur(-Number(t.bridged), false)}</strong> more than it lets you earn.`}</p>`;
+  const sum = (rows, k) => rows.reduce((a, row) => a + Number(row[k]), 0);
+  const years = [0, 1, 2].map((n) => {
+    const rows = c.rows.slice(n * 12, n * 12 + 12);
+    return `<tr><th>Year ${n + 1}<small>months ${n * 12 + 1}–${n * 12 + 12}</small></th><td class="num">${eur(sum(rows, "capacity"), false)}</td><td class="num">${eur(sum(rows, "fee"), false)}</td><td class="num">${eur(sum(rows, "with"), false)}</td><td class="num">${eur(sum(rows, "without"), false)}</td></tr>`;
+  }).join("");
+  const hrs = (h) => h.map((v) => Number(v)).join(" / ");
+  const months = c.rows.map((row) => `<tr><th>${row.lm}</th><td>${shortDate(row.start)}</td><td class="num">${hrs(row.hours)}</td><td class="num">${Number(row.fee) ? eur(row.fee, false) : "–"}</td><td class="num">${eur(row.with, false)}</td><td class="num">${hrs(row.hours_without)}</td><td class="num">${eur(row.without, false)}</td><td class="num">${eur(row.capacity, false)}</td></tr>`).join("");
+  const links = CARE_LINKS.map(([url, label, note]) => `<li><a href="${url}" target="_blank" rel="noopener">${label}</a>${note ? ` – ${note}` : ""}</li>`).join("");
+
+  return `<div class="card childcare" id="childcare"><h2>Childcare until the third birthday</h2>
+    <p class="hint">Uses the working hours in your month plan above; change hours there and this updates. ${childcareChoice.work_from_home ? "You work from home, so your hours and pay stay the same without childcare." : "Without childcare, one parent stays home whenever both would be at work (the other keeps the hours in your plan), and Elterngeld is recalculated."}</p>
+    ${c.start?.startsWith("2027") ? `<p class="hint"><strong>Register by 3 March 2027</strong> for a city or city-funded place from September 2027.</p>` : ""}
+    ${controls}${tiles}${careChart(c)}
+    <div class="table-scroll"><table class="care-years"><thead><tr><th>Child's year</th><th class="num">Capacity</th><th class="num">Fees</th><th class="num">With childcare</th><th class="num">Without</th></tr></thead><tbody>${years}</tbody></table></div>
+    <details><summary>All 36 months</summary><p class="hint">Hours a week${names.length > 1 ? `: ${names.map(esc).join(" / ")}` : ""}.</p>
+      <div class="table-scroll"><table class="care-months"><thead><tr><th>#</th><th>From</th><th class="num">Hours with care</th><th class="num">Fee</th><th class="num">Left with care</th><th class="num">Hours without</th><th class="num">Net without</th><th class="num">Full time</th></tr></thead><tbody>${months}</tbody></table></div></details>
+    <h3>Find a place in Munich</h3><ul class="care-links">${links}</ul>
+    <p class="hint">City and city-funded nursery fees are the 2027/28 table plus 140 € meals, 4 % higher from September 2028 and again from September 2029. The city looks at income from two years before; this uses your current gross. Booked time is the shorter working week ÷ 5, plus 1¼ hours for breaks and travel. Childminder (about 100 €), private nursery and nanny figures are rough. A place is not guaranteed. Not included: Kindergeld, the tax return (80 % of fees up to 4,800 € a year are deductible), bonuses and pension.</p>
+  </div>`;
+}
+
+$("#plan-section").addEventListener("pointermove", (e) => {
+  const svg = e.target.closest(".care-chart svg");
+  const c = window.__lastResult?.childcare;
+  if (!svg || !c) return;
+  const box = svg.getBoundingClientRect();
+  const at = ((e.clientX - box.left) / box.width) * 720;
+  const i = Math.max(0, Math.min(c.rows.length - 1, Math.round(((at - 48) / (720 - 56)) * (c.rows.length - 1))));
+  const x = 48 + (i * (720 - 56)) / (c.rows.length - 1);
+  const cross = $(".cross", svg);
+  cross.setAttribute("x1", x);
+  cross.setAttribute("x2", x);
+  const tip = $(".care-tip", svg.parentElement);
+  tip.hidden = false;
+  tip.innerHTML = `<strong>Month ${i + 1}</strong>${CARE_SERIES.map(([k, name]) => `<span><span class="care-key ${k}"></span>${name}<b>${eur(c.rows[i][k], false)}</b></span>`).join("")}`;
+  tip.style.left = `${Math.min(Math.max((x / 720) * box.width - tip.offsetWidth / 2, 0), box.width - tip.offsetWidth)}px`;
 });
 
 // ---------- vacation, pension, health insurance -------------------------------
@@ -963,7 +1241,7 @@ function healthCard(r) {
     <div class="table-scroll"><table class="phases"><tbody>${x.phases.map((ph) => `<tr class="hp-${ph.status}"><td>${lmRange(ph.from_lm, ph.to_lm)}</td><td>${esc(ph.text)}</td><td class="num">${ph.per_month === null ? "–" : `${eur(ph.per_month)} / month`}</td></tr>`).join("")}</tbody></table></div>`).join("");
   const pv = h.pv_childless_ends_for.length ? `<p class="hint">The 0,6 % childless surcharge to care insurance ends with the birth for ${h.pv_childless_ends_for.map((x) => esc(x.label)).join(" and ")} (§ 55 Abs. 3 SGB XI); from the second child the rate falls by 0,25 points per child under 25.</p>` : "";
   return `<div class="card social" id="health"><h2>Health insurance and the child</h2>
-    <p class="hint">Compulsorily insured members stay insured without contributions while receiving Mutterschaftsgeld or Elterngeld and during Elternzeit (§§ 192, 224 SGB V). Voluntary members pay at least the minimum contribution unless they can join the spouse's family insurance. Private premiums continue; the employer subsidy is only paid on salary. Amounts are the employee's own share, estimated with the average Zusatzbeitrag.</p>
+    <p class="hint">Compulsorily insured members stay insured without contributions while receiving Mutterschaftsgeld or Elterngeld and during Elternzeit (§§ 192, 224 SGB V). Voluntary members pay at least the minimum contribution unless they would qualify for the spouse's family insurance; their membership then continues free. Private premiums continue; the employer subsidy is only paid on salary. Amounts are the employee's own share, estimated with the average Zusatzbeitrag.</p>
     ${parts}
     <h3>The child</h3><p class="child-status ${esc(h.child.status)}">${esc(h.child.text)}</p>
     ${pv}</div>`;
@@ -978,6 +1256,7 @@ const PHASE_REASON = {
   one_earner: "Only one of you has a salary – III for the earner gives the most take-home.",
   both_earn: "Both of you earn – IV/IV keeps refunds and back payments small; IV with Faktor is the most precise.",
   no_salary: "No salary in these months – no change needed.",
+  yours: "Your change.",
 };
 const monthLabel = (ym) => { const [y, m] = ym.split("-"); return `${m}/${y}`; };
 
@@ -1092,7 +1371,7 @@ function recs(r) {
 
 function render(r) {
   window.__lastResult = r;
-  $("#plan-section").innerHTML = planner(r) + socialCards(r);
+  $("#plan-section").innerHTML = planner(r) + childcareCard(r) + socialCards(r);
   $("#results").innerHTML = verdict(r) + planAlert(r, false) + amounts(r) + takeHome(r) + mutterschutz(r) + `<p class="plan-link"><a href="#plan">Plan months, hours and Elternzeit below</a></p>` + recs(r) +
     `<p class="hint">Calculated with the official BMF Lohnsteuer program ${r.scope.tax_year_before_birth}, average KV-Zusatzbeitrag ${String(r.scope.kv_zusatzbeitrag_used_pct).replace(".", ",")} %. This is not legal or tax advice; the Elterngeldstelle decides.</p>`;
   refreshNav();
@@ -1101,14 +1380,18 @@ function render(r) {
 /* ---------- top navigation: available sections and scroll spy ---------- */
 const navLinks = $$(".topnav-links a");
 function markCurrentSection() {
+  if (document.body.classList.contains("view-checklist")) {
+    navLinks.forEach((a) => (a.hash === "#checklist" ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")));
+    return;
+  }
   const live = navLinks.filter((a) => !a.hasAttribute("aria-disabled"));
   const atBottom = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
   // on wide screens the result column is sticky beside the form: both count as one section
   const sideBySide = getComputedStyle($("#results")).position === "sticky";
   const top = (a) => document.getElementById(sideBySide && a.hash === "#results" ? "form" : a.hash.slice(1)).getBoundingClientRect().top;
   const line = Math.max(120, innerHeight * 0.3);
-  const passed = live.filter((a) => top(a) <= line);
-  const current = atBottom && scrollY > 0 ? live.at(-1) : passed.at(-1) || live[0];
+  const passed = live.filter((a) => a.hash !== "#checklist" && top(a) <= line);
+  const current = atBottom && scrollY > 0 ? live.filter((a) => a.hash !== "#checklist").at(-1) : passed.at(-1) || live[0];
   const pair = sideBySide && ["#form", "#results"].includes(current?.hash) ? ["#form", "#results"] : [current?.hash];
   navLinks.forEach((a) => (pair.includes(a.hash) && live.includes(a) ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")));
 }
@@ -1130,6 +1413,7 @@ $(".topnav-links").addEventListener("click", (e) => {
   if (e.target.closest("a[aria-disabled]")) e.preventDefault();
 });
 refreshNav();
+showView();
 
 /* ---------- theme switch: automatic → light → dark ---------- */
 const THEMES = ["auto", "light", "dark"];

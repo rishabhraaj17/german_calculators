@@ -7,7 +7,7 @@
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/styles.css?v=e9e57f6da5">
+<link rel="stylesheet" href="/static/styles.css?v=eea967c630">
 <script>try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}</script>
 </head>
 <body>
@@ -18,10 +18,13 @@
       <li><a href="#form">Your details</a></li>
       <li><a href="#results" data-needs-result>Result</a></li>
       <li><a href="#plan" data-needs-result>Month plan</a></li>
+      <li><a href="#childcare" data-needs-result>Childcare</a></li>
       <li><a href="#vacation" data-needs-result>Vacation</a></li>
       <li><a href="#pension" data-needs-result>Pension</a></li>
       <li><a href="#health" data-needs-result>Health insurance</a></li>
       <li><a href="#choices" data-needs-result>Who takes what</a></li>
+      <li><a href="#apply">How to apply</a></li>
+      <li><a href="#checklist">Checklist</a></li>
     </ul>
     <button type="button" class="theme-switch" id="theme-switch" aria-label="Theme: automatic">
       <svg class="i-auto" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg>
@@ -115,6 +118,194 @@
 </main>
 
 <section id="plan-section" class="plan-section" aria-live="polite"></section>
+
+<section id="apply" class="plan-section">
+<div class="card apply">
+  <h2>How to apply in Munich: Mutterschaftsgeld, Elterngeld and Kindergeld</h2>
+  <p>For families living in Munich. Other places have other Elterngeld and Kindergeld offices; the Mutterschaftsgeld steps are the same across Germany. Checked on 26.12.2026 – forms and rules change, so follow the links before you file.</p>
+
+  <h3>Your dates</h3>
+  <p class="hint" id="apply-empty">Enter the birth date above to see your dates.</p>
+  <div class="table-scroll" id="apply-dates" hidden><table>
+    <tbody>
+      <tr><td>Mutterschaftsgeld: get the certificate of the due date and apply, from about</td><td class="num" data-date="certificate"></td></tr>
+      <tr><td>Mutterschutz starts (6 weeks before the due date)</td><td class="num" data-date="protection"></td></tr>
+      <tr><td>Elternzeit from the birth (usually the other parent): ask your employer in Textform (e.g. e-mail) by</td><td class="num" data-date="leave-birth"></td></tr>
+      <tr><td>Elternzeit straight after the birthing parent’s Mutterschutz: ask by</td><td class="num" data-date="leave-after"></td></tr>
+      <tr><td>Elterngeld: application must arrive by, to be paid from the first month</td><td class="num" data-date="elterngeld"></td></tr>
+      <tr><td>Kindergeld: application must arrive by, to be paid from the birth month</td><td class="num" data-date="kindergeld"></td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Childcare: where to register</h3>
+  <ul>
+    <li><a href="https://kitafinder.muenchen.de/elternportal/de/" target="_blank" rel="noopener">kita finder+</a>: register for city and city-funded nurseries (childminders are listed too). For a place from September, register by early March (2027: 3 March).</li>
+    <li><a href="https://stadt.muenchen.de/service/info/beratung-zur-kindertagespflege/1064195/" target="_blank" rel="noopener">City advice on childminders (Kindertagespflege)</a>: ask about a city-funded childminder.</li>
+    <li><a href="https://stadt.muenchen.de/service/info/elternberatung/10239397/" target="_blank" rel="noopener">Elternberatung</a>: free help finding a place.</li>
+  </ul>
+
+  <h3>Order of steps</h3>
+  <ol>
+    <li><strong>Before the birth:</strong> request Elternzeit (at least 7 weeks before it starts, § 16 BEEG). Get your own birth and marriage certificates ready, translated if needed. Tell your employer about the pregnancy and the due date. Apply for Mutterschaftsgeld about 7 weeks before the due date. Set up a BundID and, from 6 months before the due date, a ZBFS account to pre-fill the Elterngeld application.</li>
+    <li><strong>At the clinic:</strong> hand in the documents for the birth registration and the child’s name.</li>
+    <li><strong>After the birth:</strong> order the birth certificate online and send one to the Krankenkasse for the rest of the Mutterschaftsgeld. The child’s tax ID arrives by post.</li>
+    <li><strong>Kindergeld:</strong> apply once you have the child’s tax ID.</li>
+    <li><strong>Elterngeld:</strong> apply early. You can send missing documents later.</li>
+  </ol>
+
+  <details>
+    <summary>Mutterschaftsgeld – who pays you</summary>
+    <div class="table-scroll"><table class="payers">
+      <thead><tr><th>Your situation when Mutterschutz starts</th><th>Who pays</th></tr></thead>
+      <tbody>
+        <tr><td>Own member of a statutory insurer (compulsory or voluntary), employed, including a Minijob</td><td>Krankenkasse up to 13 € a day, employer pays the rest of your net pay</td></tr>
+        <tr><td>Private or family insurance, with a job</td><td>Bundesamt für Soziale Sicherung (BAS), 210 € at most in one sum, plus the employer top-up. Private daily sickness cover may pay too</td></tr>
+        <tr><td>Receiving Arbeitslosengeld I</td><td>Krankenkasse, at the level of the Arbeitslosengeld</td></tr>
+        <tr><td>Self-employed, statutory with sick pay cover</td><td>Krankenkasse, at the level of sick pay</td></tr>
+        <tr><td>Self-employed, private</td><td>Your insurer, if you have Krankentagegeld cover; nothing from the BAS</td></tr>
+        <tr><td>Civil servant</td><td>Pay continues; ask your Dienstherr</td></tr>
+        <tr><td>No job and family insured, or Bürgergeld</td><td>No Mutterschaftsgeld; with Bürgergeld a pregnancy supplement</td></tr>
+      </tbody>
+    </table></div>
+    <ul>
+      <li><strong>Still in Elternzeit for an older child:</strong> without part-time work you get nothing unless you end that Elternzeit when Mutterschutz starts.</li>
+      <li><strong>Employer ends the job</strong> with the authority’s approval: the Krankenkasse or BAS also pays the top-up. A fixed-term contract that ends before Mutterschutz gives no BAS payment.</li>
+      <li><strong>Premature birth, twins or more, disability:</strong> 12 weeks after the birth instead of 8. Get it certified and send the certificate.</li>
+      <li><strong>Miscarriage from week 13:</strong> since 1 June 2025 there is a protection period of up to 2, 6 or 8 weeks, with Mutterschaftsgeld if you qualify.</li>
+    </ul>
+    <p class="hint"><a href="https://familienportal.de/familienportal/familienleistungen/mutterschaftsleistungen" target="_blank" rel="noopener">Familienportal: maternity benefits</a> · <a href="https://www.bundesamtsozialesicherung.de/de/mutterschaftsgeld/haeufige-fragen/" target="_blank" rel="noopener">BAS: questions and answers</a></p>
+  </details>
+
+  <details>
+    <summary>Mutterschaftsgeld – documents and where to get them</summary>
+    <div class="table-scroll"><table class="docs">
+      <thead><tr><th>Document</th><th>Where to get it</th></tr></thead>
+      <tbody>
+        <tr><td><em>Zeugnis über den mutmaßlichen Tag der Entbindung</em>, issued before the due date (a copy of the Mutterpass is not enough for the BAS)</td><td>Doctor or midwife</td></tr>
+        <tr><td>Application form: your insurance, employer and bank details</td><td>Your Krankenkasse (website or app), or the BAS online form</td></tr>
+        <tr><td>After the birth: birth certificate (one of the free copies)</td><td>Standesamt (below)</td></tr>
+        <tr><td>BAS only: certificate of employment, signed and stamped, filled in no earlier than the start of Mutterschutz</td><td>Your employer, on the <a href="https://www.bundesamtsozialesicherung.de/fileadmin/redaktion/Mutterschaftsgeld/2026_Mutterschaftsgeld_Arbeitgeberbescheinigung.pdf" target="_blank" rel="noopener">BAS form (PDF)</a></td></tr>
+        <tr><td>BAS only: tax ID and IBAN</td><td>Payslip; your bank</td></tr>
+        <tr><td>BAS only, privately insured with pay below the insurance threshold: notice of exemption from statutory insurance</td><td>The Krankenkasse that exempted you</td></tr>
+        <tr><td>Employer top-up: often a short letter is enough; a pregnancy certificate if asked (the employer pays for it)</td><td>Your employer or HR</td></tr>
+      </tbody>
+    </table></div>
+  </details>
+
+  <details>
+    <summary>Mutterschaftsgeld – how to file and how long it takes</summary>
+    <ul>
+      <li><strong>Statutory insurer:</strong> apply as soon as you have the certificate, on your Krankenkasse’s form. Many accept an app or upload, others want it signed by post. There is no Munich office for this.</li>
+      <li><strong>BAS:</strong> apply at the start of Mutterschutz, <a href="https://www.bundesamtsozialesicherung.de/de/mutterschaftsgeld/antrag-stellen/" target="_blank" rel="noopener">online</a> (with BundID, no signature) or on paper to Mutterschaftsgeldstelle, Friedrich-Ebert-Allee 38, 53113 Bonn; paper takes longer. You can also apply after the birth. Status: <a href="https://status.mutterschaftsgeld.de" target="_blank" rel="noopener">status.mutterschaftsgeld.de</a>. Phone 0228 619-1888 (Mon–Fri 9–12, Mon–Thu also 13–15).</li>
+      <li><strong>Employer top-up:</strong> ask your employer, after applying to the insurer. It is paid on your usual pay days.</li>
+      <li><strong>Processing time:</strong> no official figure from the insurers or the BAS. Insurers differ; TK, for example, pays the first six weeks at the earliest 50 days before the due date and the rest once it has proof of the birth.</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary>Birth certificate – Standesamt München</summary>
+    <p>A Munich clinic or birth centre reports the birth itself. After a home birth you must report it within one week. You usually leave your documents at the clinic and then order the certificates online; they come by post.</p>
+    <ul>
+      <li>Signed declaration of the child’s name</li>
+      <li>ID card or passport of the parents</li>
+      <li>Birth certificates of the parents (or certified register extract); naturalisation certificate if you have one</li>
+      <li>Married: marriage certificate or other proof of the marriage and married name. Unmarried: acknowledgement of paternity, if the father is to be entered</li>
+      <li>Foreign documents: international form, or with a translation by a sworn translator</li>
+    </ul>
+    <p>About 4 weeks once everything is there. 12 € per copy; the three free copies for Kindergeld, Elterngeld and the Krankenkasse come with your first order. Pasing handles births at Helios München-West and Krüsmannklinik and home births in Pasing-Obermenzing, Aubing–Lochhausen–Langwied–Freiham and Allach-Untermenzing; the main Standesamt handles the rest.</p>
+    <p class="hint"><a href="https://stadt.muenchen.de/service/info/geburtsurkunde-neugeborene/1063604/n0/" target="_blank" rel="noopener">stadt.muenchen.de: birth certificate for newborns</a></p>
+  </details>
+
+  <details>
+    <summary>Elterngeld – documents and where to get them</summary>
+    <div class="table-scroll"><table class="docs">
+      <thead><tr><th>Document</th><th>Where to get it</th></tr></thead>
+      <tbody>
+        <tr><td>Child’s birth certificate, original, issued “for Elterngeld”</td><td>Standesamt (above)</td></tr>
+        <tr><td>Tax ID of each parent</td><td>Payslip or tax assessment; the BZSt sends it again on request</td></tr>
+        <tr><td>Latest tax assessment (Steuerbescheid) of both parents, if one was ever issued</td><td>Your Finanzamt letter or ELSTER</td></tr>
+        <tr><td>Payslips: birthing parent, the 12 months before Mutterschutz starts; other parent, the 12 months before the birth. The exact months are under <em>Result</em> (“payslips that count”)</td><td>Your employer or HR portal</td></tr>
+        <tr><td>IBAN</td><td>Your bank</td></tr>
+        <tr><td>Certificate of Mutterschaftsgeld, or a certificate that none is paid</td><td>Your Krankenkasse (ZBFS has a form)</td></tr>
+        <tr><td>Employer top-up to Mutterschaftsgeld: amount, duration and the payslip of the birth month</td><td>Your employer</td></tr>
+        <tr><td>Working hours, if you work while getting Elterngeld</td><td>Your employer, who must certify hours and pay (§ 9 BEEG)</td></tr>
+        <tr><td>Annex N (employee income) and Annex EG+ (ElterngeldPlus, Partnerschaftsbonus)</td><td>Part of the ZBFS application</td></tr>
+        <tr><td>Foreign nationals: EU, EEA, Swiss – proof of living in Germany (e.g. Meldebescheinigung); others – copy of the residence permit</td><td>Bürgerbüro; your residence permit</td></tr>
+      </tbody>
+    </table></div>
+    <p class="hint">The online application gives you a checklist for your own case.</p>
+  </details>
+
+  <details>
+    <summary>Elterngeld – how to file and how long it takes</summary>
+    <ul>
+      <li><strong>Online:</strong> <a href="https://www.elterngeld.bayern.de" target="_blank" rel="noopener">elterngeld.bayern.de</a>. You can fill it in before the birth, but can only send it after. Sign digitally, or print and sign.</li>
+      <li><strong>By post:</strong> the office in Oberbayern depends on your postcode and the child’s birth date. Get the addressed cover letter from the <a href="https://www.zbfs.bayern.de/zustaendigkeitenfinder.php" target="_blank" rel="noopener">ZBFS office finder</a>.</li>
+      <li><strong>Both parents sign.</strong> State for each month whether you want Basis, Plus or Partnerschaftsbonus – use the month plan above. You can change it later, mostly only for months not yet paid.</li>
+      <li><strong>Help:</strong> ZBFS phone before applying 0931 32090929 (Mon–Thu 8–16, Fri 8–12). Walk-in: Bayerstraße 32, Mon–Fri 8–12, Mon and Thu also 13–15.</li>
+      <li><strong>Processing time:</strong> about 4–6 weeks (BayernPortal). Back payment covers only the 3 Lebensmonate before the month the application arrives (§ 7 Abs. 1 BEEG).</li>
+    </ul>
+    <p class="hint"><a href="https://www.bayernportal.de/dokumente/leistung/617534666450" target="_blank" rel="noopener">BayernPortal: Elterngeld</a> · <a href="https://www.zbfs.bayern.de/familienleistungen/elterngeld/" target="_blank" rel="noopener">ZBFS: Elterngeld</a></p>
+  </details>
+
+  <details>
+    <summary>Kindergeld – documents, how to file, how long it takes</summary>
+    <ul>
+      <li><strong>Needed:</strong> the tax ID of the parent applying and of the child. Foreign nationals from outside the EU/EEA/Switzerland also need a qualifying residence permit (§ 62 Abs. 2 EStG). The office writes if it needs more.</li>
+      <li><strong>Who:</strong> one parent receives it; living together, the other parent signs to agree. 259 € per child per month (2026 amount).</li>
+      <li><strong>Online:</strong> <a href="https://www.familienkasse.de" target="_blank" rel="noopener">familienkasse.de</a>. After the birth the Familienkasse sends a letter with a QR code to a pre-filled application. With BundID nothing has to be printed.</li>
+      <li><strong>By post:</strong> print, sign and send to Familienkasse Bayern Süd, 93013 Regensburg. Visits: Kapuzinerplatz 6, 80337 München. Phone 0800 4 5555 30 (free). E-mail or phone applications are not accepted.</li>
+      <li><strong>Public-service employees</strong> or a child with a disability: the Zentrale Kindergeldservice may be responsible instead.</li>
+      <li><strong>Processing time:</strong> none published. If you hear nothing after 6 weeks, call. Back payment covers at most 6 calendar months before the application arrives.</li>
+      <li><strong>From 2027</strong> the Familienkasse may pay newborns’ Kindergeld without an application, introduced in stages: second and later children first, first children later. You have no right to it, so apply unless you are told or see the money.</li>
+    </ul>
+    <p class="hint"><a href="https://www.arbeitsagentur.de/familie-und-kinder/infos-rund-um-kindergeld/kindergeld-anspruch-hoehe-dauer" target="_blank" rel="noopener">Familienkasse: apply</a> · <a href="https://www.arbeitsagentur.de/datei/merkblatt-kindergeld-kg2-fuer-2026_ba057307.pdf" target="_blank" rel="noopener">Merkblatt Kindergeld (PDF)</a> · <a href="https://www.bundesrat.de/DE/plenum/bundesrat-kompakt/26/1068/1068-pk.html" target="_blank" rel="noopener">Bundesrat: Kindergeld without application</a></p>
+  </details>
+
+  <details>
+    <summary>The answer – what you get back and what to check</summary>
+    <p>No official sample of these letters was found, so the lists below are what to check, not a copy of their layout.</p>
+    <h3>Mutterschaftsgeld</h3>
+    <ul>
+      <li><strong>Krankenkasse:</strong> usually two payments, before and after the birth, and a certificate of what was paid for your Elterngeld application (TK, for example, posts it with the second payment)</li>
+      <li><strong>BAS:</strong> a <em>Bescheid</em>, in your BundID mailbox or by post, and one payment</li>
+      <li><strong>Employer:</strong> no decision letter; the top-up appears on your payslips</li>
+      <li>Check: period from 6 weeks before the due date to 8 or 12 weeks after the actual birth (plus days lost to an early birth); 13 € a day from the insurer; top-up = average net pay per day of the last three settled months minus 13 €. Compare with the Mutterschutz figures above, which are estimates</li>
+      <li>Tax-free, but it raises the tax rate on your other income, so declare it in the tax return</li>
+    </ul>
+    <p>Object to an insurer’s or BAS decision with a written <strong>Widerspruch</strong> within the period in the letter, normally one month (to the BAS by post); then the Sozialgericht. A dispute about the employer’s top-up goes to the Arbeitsgericht.</p>
+    <h3>Elterngeld-Bescheid (from ZBFS)</h3>
+    <ul>
+      <li>Months and type (Basis, Plus, bonus) for each parent match your application</li>
+      <li>The months of income used, and the income and tax class behind the amount</li>
+      <li>Amount per Lebensmonat, and Mutterschaftsgeld set off against it. Compare with the month plan here, which is an estimate</li>
+      <li>Whether it is <strong>provisional</strong> (<em>vorläufig</em>). It is if you expect income during Elterngeld, apply for the Partnerschaftsbonus, might be over the income cap, or the tax assessment is missing. After the last month the office recalculates and pays the difference or asks for it back</li>
+    </ul>
+    <p>Money is paid during the Lebensmonat it is for. To object, send a written <strong>Widerspruch</strong> to the office within one month; it does not suspend the decision. After that, the Sozialgericht.</p>
+    <h3>Kindergeld-Bescheid (from the Familienkasse)</h3>
+    <ul>
+      <li>Child, person receiving it, start month and amount</li>
+      <li>The Kindergeld number: it appears on your bank statement, and its last digit sets the pay day</li>
+    </ul>
+    <p>To object, file an <strong>Einspruch</strong> (online or by post) within one month; it is free. After that, the Finanzgericht, which charges fees. Tell both offices about changes such as a new address or different working hours.</p>
+    <p class="hint"><a href="https://familienportal.de/familienportal/familienleistungen/elterngeld/faq/wie-kann-ich-elterngeld-beantragen--124762" target="_blank" rel="noopener">Familienportal: Elterngeld application and objection</a></p>
+  </details>
+</div>
+</section>
+
+<section id="checklist" class="plan-section checklist-page">
+<div class="card">
+  <h2>Checklist</h2>
+  <p class="hint">Your own to-do list with deadlines. It stays in this browser and is included when you save, export or import your numbers. Nothing of it is sent to the server.</p>
+  <div class="checklist-bar">
+    <button type="button" class="secondary" id="checklist-pick">Add checklist file</button>
+    <button type="button" class="link" id="checklist-remove" hidden>Remove checklist</button>
+    <span id="checklist-progress" aria-live="polite"></span>
+    <input type="file" id="checklist-file" accept=".md,.txt,text/markdown,text/plain" hidden>
+  </div>
+  <div id="checklist-body"></div>
+</div>
+</section>
 
 <footer class="disclaimer" id="disclaimer">
   <h2>Disclaimer</h2>
@@ -264,6 +455,7 @@
     <input type="file" id="import-file" accept="application/json,.json" hidden>
   </div>
 </nav>
-<script src="/static/app.js?v=e9e57f6da5"></script>
+<script src="/static/checklist.js?v=eea967c630"></script>
+<script src="/static/app.js?v=eea967c630"></script>
 </body>
 </html>

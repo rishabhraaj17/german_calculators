@@ -200,8 +200,9 @@ def health(parents, plan, birth: date, children: int, household: str, kv_art) ->
                 elif spouse_art is not None:
                     # § 10 SGB V: family insurance has priority; Elterngeld is no Gesamteinkommen (§ 3 Nr. 67 EStG)
                     amount, status = ZERO, "family"
-                    text = (f"Free family insurance through {parents[spouse].label} (§ 10 SGB V) – end the voluntary "
-                            "membership; Elterngeld doesn't count as income. Otherwise the minimum contribution of "
+                    text = ("Contribution-free if, without your own job, you could be family-insured through "
+                            f"{parents[spouse].label} (§ 10 SGB V); your membership continues, nothing to cancel. "
+                            "Elterngeld doesn't count as income. Otherwise the minimum contribution of "
                             f"{eur(cent(minimum * rate), True)} a month applies.")
                 else:
                     amount = cent(minimum * rate * liable)

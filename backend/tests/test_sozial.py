@@ -79,6 +79,7 @@ def test_health_voluntary_member_can_switch_to_family_insurance_of_gkv_spouse():
     phases = _health(anna={"kv_art": "gkv_freiwillig"})[0]["phases"]
     family = next(ph for ph in phases if ph["status"] == "family")
     assert family["per_month"] == "0" and "Ben" in family["text"] and "282,22" in family["text"]
+    assert "nothing to cancel" in family["text"]  # the voluntary membership continues, free of charge
 
 
 def test_health_voluntary_member_with_private_spouse_pays_on_half_the_spouse_income():

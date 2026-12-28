@@ -22,7 +22,11 @@ The tax side runs the official BMF wage-tax program and matches the BMF's own ca
 | Tax class | Elterngeld under IV/IV, III/V and V/III for your plan, and the last day to switch | § 2c Abs. 3 BEEG |
 | Mutterschutz | Protection periods and Mutterschaftsgeld (Krankenkasse + employer top-up), credited day by day | MuSchG §§ 3, 19–21; § 3 BEEG |
 | Month planner | Lebensmonate 1–36 per parent: Basis, Plus, Plus + part-time, Partnerschaftsbonus or Elternzeit only; rule checks, months left, earned Partnerschaftsbonus, presets | §§ 4–4c BEEG |
+| Tax class changes | Married couples enter changes by month; salary figures, Mutterschaftsgeld, Elterngeld and the month-by-month difference follow | § 39 Abs. 6 EStG, § 2c Abs. 3 BEEG, § 21 MuSchG |
+| How to apply (Munich) | Filing deadlines from the birth date; documents and where to get them, how to file, processing times and what the decision contains, for Mutterschaftsgeld, Elterngeld and Kindergeld | §§ 19–20 MuSchG, § 24i SGB V, § 7, § 16 BEEG, § 62 EStG; BAS, ZBFS, Familienkasse, Standesamt München |
 | Part-time and pay | Weekly hours per month, employer salary pro rata, net pay, Elterngeld with income, total net per month and parent | § 2 Abs. 3 BEEG |
+| Childcare (Munich) | Until the third birthday: nursery, childminder, private nursery, nanny or none, using the month plan's working hours; earning capacity, what is left with and without care, where to register | City fee tables 2027/28 (LH München) |
+| Checklist | Your own Markdown to-do list on its own page: tick items; kept in the browser and included in Save, Export and Import; never sent to the server | – |
 | Elternzeit | Periods, request deadline (7 weeks) and start of dismissal protection | §§ 15–18 BEEG |
 | Vacation days | Days left per year if the employer reduces leave for Elternzeit | § 17 BEEG, § 24 MuSchG |
 | Pension | Pension points with and without the child, Kindererziehungszeit, monthly pension effect | §§ 56–58, 70 SGB VI |

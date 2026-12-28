@@ -64,7 +64,8 @@ def plan_classes(*, months: list[Month], current: tuple[str, str], birth: date, 
 def phases(*, today: date, end: Month, current: tuple[str, str], birth: date, birthing: int | None,
            mg_from: Month | None, income: Callable[[Month], MonthIncome],
            take_home: Callable[[int, Decimal, str, Month], Decimal],
-           withholding: Callable[[int, Decimal, Decimal, str, Month], Decimal] | None = None) -> list[dict]:
+           withholding: Callable[[int, Decimal, Decimal, str, Month], Decimal] | None = None,
+           schedule: Callable[[Month], tuple[str, str]] | None = None) -> list[dict]:
     """Consecutive months with the same classes, with the filing deadline and average take-home.
 
     One-off payments are listed per phase with the tax withheld in the class of that month and, for III
@@ -74,8 +75,11 @@ def phases(*, today: date, end: Month, current: tuple[str, str], birth: date, bi
     while m <= end:
         months.append(m)
         m = next_month(m)
-    combos = plan_classes(months=months, current=current, birth=birth, birthing=birthing, mg_from=mg_from,
-                          income=income)
+    if schedule is not None:  # the user's own changes replace the suggestion
+        combos = [schedule(m) for m in months]
+    else:
+        combos = plan_classes(months=months, current=current, birth=birth, birthing=birthing, mg_from=mg_from,
+                              income=income)
     out: list[dict] = []
     for m, combo in zip(months, combos):
         inc = income(m)
@@ -86,7 +90,8 @@ def phases(*, today: date, end: Month, current: tuple[str, str], birth: date, bi
             first = date(m[0], m[1], 1)
             ph = {"from": m, "to": m, "classes": list(combo), "months": 0,
                   "file_by": None if not out else first - timedelta(days=1),
-                  "reason": _reason(m, inc, birth, mg_from), "_net": [ZERO, ZERO],
+                  "reason": "current" if schedule is not None and not out else
+                            "yours" if schedule is not None else _reason(m, inc, birth, mg_from), "_net": [ZERO, ZERO],
                   "_benefits": [ZERO, ZERO], "one_offs": []}
             out.append(ph)
         for i in range(2):

@@ -214,6 +214,30 @@ class ZvEIn(BaseModel):
     kinder_im_haushalt: int = Field(0, ge=0, le=20)
 
 
+class ClassChange(BaseModel):
+    """Tax classes of both spouses from a calendar month on (§ 39 Abs. 6 EStG)."""
+
+    month: CalendarMonth
+    classes: list[Literal["III", "IV", "V"]] = Field(min_length=2, max_length=2)
+
+    @model_validator(mode="after")
+    def _combination(self) -> "ClassChange":
+        if tuple(self.classes) not in (("IV", "IV"), ("III", "V"), ("V", "III")):
+            raise ValueError("tax classes must be IV/IV, III/V or V/III")
+        return self
+
+
+class ChildcareIn(BaseModel):
+    """How the child is looked after until the third birthday (for the childcare overview)."""
+
+    type: Literal["none", "krippe", "tagespflege", "private", "nanny"] = "krippe"
+    start: str | None = Field(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")  # first month of care
+    work_from_home: bool = False  # parents care while working at home: nobody stops work without childcare
+    stays_home: int | None = Field(None, ge=0, le=1)  # who does not work without care (None = better choice)
+    monthly_fee: Decimal | None = Field(None, ge=0, le=10000)  # private nursery
+    hourly_rate: Decimal | None = Field(None, gt=0, le=200)  # nanny, gross per hour
+
+
 class AnalyseRequest(BaseModel):
     birth_date: date
     due_date: date | None = None
@@ -227,8 +251,11 @@ class AnalyseRequest(BaseModel):
     timeline: list[list[Literal["none", "basis", "plus", "plus_tz", "bonus", "ez"]]] | None = Field(None, max_length=2)
     # weekly working hours per parent and Lebensmonat (None = default for the month type)
     hours: list[list[Decimal | None]] | None = Field(None, max_length=2)
+    # planned tax class changes of a married couple; before the first one the classes on the payslips apply
+    class_changes: list[ClassChange] = Field(default_factory=list, max_length=12)
     kez_parent: int | None = Field(None, ge=0, le=1)  # who gets the Kindererziehungszeit (§ 56 SGB VI)
     zve: ZvEIn = ZvEIn()
+    childcare: ChildcareIn = ChildcareIn()
     today: date | None = None
     _memo: dict = PrivateAttr(default_factory=dict)  # values the service derives once per request
 
@@ -248,6 +275,12 @@ class AnalyseRequest(BaseModel):
         if self.timeline is not None:
             if len(self.timeline) != len(self.parents) or any(len(t) > 36 for t in self.timeline):
                 raise ValueError("timeline needs one row (max. 36 months) per parent")
+        if self.class_changes:
+            if self.household != "married":
+                raise ValueError("only married couples and registered partners can change tax classes")
+            if len({c.month for c in self.class_changes}) != len(self.class_changes):
+                raise ValueError("only one tax class change per month")
+            self.class_changes.sort(key=lambda c: c.month)
         for p in self.parents:
             if p.raise_pct and p.raise_from is None:
                 p.raise_from = f"{self.birth_date.year}-01"
@@ -255,3 +288,11 @@ class AnalyseRequest(BaseModel):
                 raise ValueError(f"one-off payments before {self.birth_date.year} belong in the bonuses of the "
                                  "year before birth")
         return self
+
+    def tax_class(self, i: int, month: tuple[int, int]) -> Steuerklasse:
+        """Tax class of parent `i` in the calendar month (year, month)."""
+        key = f"{month[0]}-{month[1]:02d}"
+        for change in reversed(self.class_changes):
+            if change.month <= key:
+                return Steuerklasse(change.classes[i])
+        return self.parents[i].steuerklasse

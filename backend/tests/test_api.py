@@ -522,14 +522,14 @@ def test_bundle_applied_without_its_hours_still_valid():
 
 
 def test_index_references_assets_with_current_version():
-    # cache busting: the ?v= stamp must change whenever app.js or styles.css change
+    # cache busting: the ?v= stamp must change whenever a script or stylesheet changes
     import hashlib
     from pathlib import Path
     public = Path(__file__).resolve().parents[2] / "public"
     stamp = hashlib.sha256(b"".join((public / "static" / f).read_bytes()
-                                    for f in ("app.js", "styles.css"))).hexdigest()[:10]
+                                    for f in ("app.js", "checklist.js", "styles.css"))).hexdigest()[:10]
     html = (public / "index.html").read_text()
-    assert f"/static/styles.css?v={stamp}" in html and f"/static/app.js?v={stamp}" in html, \
+    assert all(f"/static/{f}?v={stamp}" in html for f in ("app.js", "checklist.js", "styles.css")), \
         f"update the asset version in index.html to ?v={stamp}"
 
 

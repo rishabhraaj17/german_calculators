@@ -8,6 +8,7 @@ Primary sources used (all downloaded and read; no secondary sources for rules):
 - **BMF Programmablaufplan** XML pseudocode 2025 and 2026 (bmf-steuerrechner.de)
 - **Official Elterngeldrechner** source, gitlab.opencode.de/digitalservicebund/elterngeldrechner (EUPL-1.2), commit 05e1176 of 07.10.2026
 - BMG Bekanntmachung of the average Zusatzbeitragssatz 2026: 2,9 % (BAnz AT 10.11.2025 B7)
+- BAG, 19.05.2021 – 5 AZR 378/20: for the employer's Mutterschaftsgeld top-up this is different – the employer may object (§ 242 BGB) to a tax class choice that does not match the spouses' incomes and was evidently made only to raise the net pay of the reference period.
 - BSG, 25.06.2009 – B 10 EG 3/08 R: switching Steuerklasse to raise Elterngeld is not an abuse of rights
 
 ## 1. Eligibility (§ 1 BEEG)
@@ -73,3 +74,14 @@ Both parents work 24–32 h/week (monthly average) in the same Lebensmonat → e
 
 - **Elterngeld:** a government bill would change amounts and months and drop the Partnerschaftsbonus for children born **from 01.11.2027**. It has not been passed; earlier births keep the current law. The tool does not model it, so results for births from 01.11.2027 may change.
 - Steuerklassen III/V: abolition was dropped from the final Steuerfortentwicklungsgesetz. The EStG in force still contains them.
+
+## 9. Filing in Munich (section “How to apply”, read 25.12.2026)
+
+The text is static in `public/index.html`; re-check these pages when it is updated.
+
+- Standesamt: <https://stadt.muenchen.de/service/info/geburtsurkunde-neugeborene/1063604/n0/>
+- Elterngeld: <https://www.bayernportal.de/dokumente/leistung/617534666450> (documents, 4–6 weeks), ZBFS application form 05/2025 (attachments, provisional payment), <https://familienportal.de/familienportal/familienleistungen/elterngeld/faq/wie-kann-ich-elterngeld-beantragen--124762> (payslip months, Widerspruch)
+- Kindergeld: <https://www.arbeitsagentur.de/familie-und-kinder/infos-rund-um-kindergeld/kindergeld-anspruch-hoehe-dauer> (6 weeks before calling), Merkblatt KG2 2026, Familienkasse Bayern Süd office page
+- Kindergeld without application: law in force 01.01.2027, staged during 2027, no entitlement (Bundestag-Drucksache 175/26; <https://www.bundesrat.de/DE/plenum/bundesrat-kompakt/26/1068/1068-pk.html>)
+- Not found: a published Elterngeld-Bescheid sample, an official Kindergeld processing time.
+- Mutterschaftsgeld (read 26.12.2026): § 24i SGB V, §§ 3, 19, 20 MuSchG; familienportal.de maternity-benefit pages; BAS pages `antrag-stellen`, `anspruchsvoraussetzungen`, `haeufige-fragen` and its forms 2026; TK application page (two instalments, 50 days). The earliest date for the due-date certificate is practice, not law: the “one week before Mutterschutz” rule is only in an old (2010) federal brochure and is no longer in § 24i SGB V.
