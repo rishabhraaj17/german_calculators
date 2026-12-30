@@ -378,7 +378,9 @@ function fillForm(data) {
   currentTimeline = Array.isArray(req.timeline) ? req.timeline : null;
   currentHours = Array.isArray(req.hours) ? req.hours : null;
   currentKez = Number.isInteger(req.kez_parent) ? req.kez_parent : null;
-  classChanges = Array.isArray(req.class_changes) ? req.class_changes : [];
+  // an imported file is untrusted: keep only well-formed changes, their values end up in the page
+  classChanges = (Array.isArray(req.class_changes) ? req.class_changes : []).filter((c) =>
+    /^\d{4}-(0[1-9]|1[0-2])$/.test(c?.month) && ["IV,IV", "III,V", "V,III"].includes(String(c.classes)));
   childcareChoice = { ...(req.childcare || {}) };
 }
 
@@ -730,7 +732,7 @@ function classChangesBox(r) {
   const rows = classChanges.map((c, k) => {
     const taken = new Set(classChanges.filter((_, j) => j !== k).map((x) => x.month));
     const list = months.includes(c.month) ? months : [c.month, ...months];
-    return `<li><label>From <select data-change="${k}" data-field="month">${list.map((m) => `<option value="${m}"${m === c.month ? " selected" : ""}${taken.has(m) ? " disabled" : ""}>${ymLabel(m)}</option>`).join("")}</select></label>
+    return `<li><label>From <select data-change="${k}" data-field="month">${list.map((m) => `<option value="${esc(m)}"${m === c.month ? " selected" : ""}${taken.has(m) ? " disabled" : ""}>${esc(ymLabel(m))}</option>`).join("")}</select></label>
       <label>classes <select data-change="${k}" data-field="classes">${[["IV", "IV"], ["III", "V"], ["V", "III"]].map((o) => `<option value="${o.join()}"${o.join() === c.classes.join() ? " selected" : ""}>${name(0)} ${o[0]} · ${name(1)} ${o[1]}</option>`).join("")}</select></label>
       <button type="button" class="link" data-remove-change="${k}">Remove</button></li>`;
   }).join("");
